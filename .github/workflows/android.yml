@@ -1,4 +1,5 @@
-# Compila el APK de Tutor Educa en GitHub Actions.
+# Compila el APK de Tutor Educa en GitHub Actions, SIN usar acciones de terceros ni Docker:
+# instala Python 3.11 y Buildozer directamente en la máquina de GitHub.
 #
 # Cómo usarlo: en GitHub, pestaña «Actions» → «Compilar APK de Android» → «Run workflow».
 # Cuando termina (la primera vez tarda 30-60 minutos), el APK queda en «Artifacts», al final de la página de esa ejecución.
@@ -16,7 +17,7 @@ on:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
       - name: Descargar el código
@@ -37,16 +38,54 @@ jobs:
           echo "buildozer.spec encontrado en: $RUTA"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Compilar con Buildozer
-        id: buildozer
-        uses: ArtemSBulgakov/buildozer-action@v1
+      # Python 3.11: el que usa la app y el que Buildozer conoce bien (el Python más nuevo de la máquina puede dar problemas).
+      - name: Instalar Python 3.11
+        uses: actions/setup-python@v5
         with:
-          command: buildozer android debug
-          workdir: ${{ steps.spec.outputs.dir }}
-          buildozer_version: stable
+          python-version: "3.11"
+
+      - name: Instalar las herramientas del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev \
+            libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+
+      - name: Instalar Buildozer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade buildozer "Cython==0.29.33" virtualenv
+          buildozer --version
+
+      # Guarda lo que Buildozer descarga (Android SDK/NDK, python-for-android): la segunda vez es mucho más rápido.
+      - name: Recordar las descargas de Buildozer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            ${{ steps.spec.outputs.dir }}/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}
+          restore-keys: |
+            buildozer-${{ runner.os }}-
+
+      - name: Compilar el APK
+        working-directory: ${{ steps.spec.outputs.dir }}
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
+          APP_ANDROID_ACCEPT_SDK_LICENSE: "1"
+        run: buildozer -v android debug
 
       - name: Guardar el APK
         uses: actions/upload-artifact@v4
         with:
           name: TutorEduca-apk
-          path: ${{ steps.buildozer.outputs.filename }}
+          path: ${{ steps.spec.outputs.dir }}/bin/*.apk
+          if-no-files-found: error
+
+      # Si algo falla, guarda los registros de Buildozer para poder revisarlos.
+      - name: Guardar los registros (solo si falló)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registros-buildozer
+          path: ${{ steps.spec.outputs.dir }}/.buildozer/logs
+          if-no-files-found: ignore
