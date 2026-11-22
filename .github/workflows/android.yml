@@ -11,6 +11,14 @@ name: Compilar APK de Android
 
 on:
   workflow_dispatch:
+    inputs:
+      perfil:
+        description: "estable = herramientas de 2024 (la que ya compila). nuevo = herramientas de mayo de 2026 (apunta a Android 15)."
+        type: choice
+        options:
+          - estable
+          - nuevo
+        default: estable
   push:
     tags:
       - "v*"
@@ -71,9 +79,9 @@ jobs:
           path: |
             ~/.buildozer
             ${{ steps.spec.outputs.dir }}/.buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('**/buildozer.spec') }}
+          key: buildozer-${{ runner.os }}-${{ inputs.perfil || 'estable' }}-${{ hashFiles('**/buildozer.spec') }}
           restore-keys: |
-            buildozer-${{ runner.os }}-
+            buildozer-${{ runner.os }}-${{ inputs.perfil || 'estable' }}-
 
       - name: Compilar el APK
         working-directory: ${{ steps.spec.outputs.dir }}
@@ -83,12 +91,18 @@ jobs:
         run: |
           echo "JAVA_HOME = $JAVA_HOME"
           java -version
-          buildozer -v android debug
+          PERFIL="${{ inputs.perfil || 'estable' }}"
+          echo "Perfil de compilación: $PERFIL"
+          if [ "$PERFIL" = "nuevo" ]; then
+            buildozer -p nuevo -v android debug
+          else
+            buildozer -v android debug
+          fi
 
       - name: Guardar el APK
         uses: actions/upload-artifact@v4
         with:
-          name: TutorEduca-apk
+          name: TutorEduca-apk-${{ inputs.perfil || 'estable' }}
           path: ${{ steps.spec.outputs.dir }}/bin/*.apk
           if-no-files-found: error
 
@@ -97,6 +111,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: registros-buildozer
+          name: registros-buildozer-${{ inputs.perfil || 'estable' }}
           path: ${{ steps.spec.outputs.dir }}/.buildozer/logs
           if-no-files-found: ignore
