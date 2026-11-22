@@ -1,0 +1,52 @@
+# Compila el APK de Tutor Educa en GitHub Actions.
+#
+# Cómo usarlo: en GitHub, pestaña «Actions» → «Compilar APK de Android» → «Run workflow».
+# Cuando termina (la primera vez tarda 30-60 minutos), el APK queda en «Artifacts», al final de la página de esa ejecución.
+# También se compila solo al subir una etiqueta de versión (por ejemplo v0.7.0).
+#
+# Este archivo va en la RAÍZ del repositorio: .github/workflows/android.yml
+
+name: Compilar APK de Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # Busca buildozer.spec donde esté (en la raíz o dentro de Tutor_Educa) y dice dónde lo encontró.
+      # Si no lo encuentra, falla con un mensaje claro y muestra qué archivos hay.
+      - name: Buscar buildozer.spec
+        id: spec
+        run: |
+          RUTA=$(find . -name buildozer.spec -not -path './.git/*' -not -path '*/.buildozer/*' | head -n 1)
+          if [ -z "$RUTA" ]; then
+            echo "::error::No encontré buildozer.spec en el repositorio. Revisa que se llame exactamente así (no buildozer.spec.txt) y que no esté ignorado por .gitignore (git check-ignore -v buildozer.spec)."
+            echo "Archivos del repositorio:"; ls -la; ls -R | head -60
+            exit 1
+          fi
+          DIR=$(dirname "$RUTA"); DIR=${DIR#./}
+          echo "buildozer.spec encontrado en: $RUTA"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar con Buildozer
+        id: buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        with:
+          command: buildozer android debug
+          workdir: ${{ steps.spec.outputs.dir }}
+          buildozer_version: stable
+
+      - name: Guardar el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TutorEduca-apk
+          path: ${{ steps.buildozer.outputs.filename }}
