@@ -72,3 +72,18 @@ p4a.branch = v2024.01.21
 # 2 = muestra todo el detalle (útil para encontrar errores en GitHub Actions)
 log_level = 2
 warn_on_root = 1
+
+
+# ---------------------------------------------------------------------------
+# Perfil «nuevo»: lo mismo, pero con las herramientas más recientes (python-for-android de mayo de 2026).
+# Apunta a Android 15 (API 35), que es lo que evita el aviso «diseñada para versiones anteriores de Android».
+# Es una PRUEBA: se usa con  buildozer -p nuevo android debug  (en GitHub: Run workflow → perfil «nuevo»).
+# Si funciona mejor que el perfil normal, se pasa a ser el principal.
+# ---------------------------------------------------------------------------
+[app@nuevo]
+p4a.branch = v2026.05.09
+android.api = 35
+android.minapi = 24
+android.ndk = 28c
+android.ndk_api = 24
+requirements = python3,kivy==2.3.1,https://github.com/kivymd/KivyMD/archive/master.zip,materialyoucolor,materialshapes,asynckivy,asyncgui,exceptiongroup,pillow,certifi

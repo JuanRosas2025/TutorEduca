@@ -56,6 +56,7 @@ class ConfigApp:
 
     carpeta_datos: str = ""               # vacío = se elige automáticamente
     intervalo_sincronizacion: int = 15    # segundos entre revisiones de conexión
+    diagnostico: bool = False             # True: cuando algo falla, muestra el detalle técnico (sin datos personales) para copiarlo
 
 
 @dataclass

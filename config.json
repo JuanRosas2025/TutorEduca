@@ -20,6 +20,7 @@
   },
   "app": {
     "carpeta_datos": "",
-    "intervalo_sincronizacion": 15
+    "intervalo_sincronizacion": 15,
+    "diagnostico": true
   }
 }

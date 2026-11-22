@@ -541,6 +541,27 @@ class PruebasPersistenciaJSON(unittest.TestCase):
         self.assertEqual(datos["cantidad"], 2)
         self.assertAlmostEqual(datos["nota_promedio"], (intentos[0].nota + intentos[1].nota) / 2)
 
+    def test_el_detalle_tecnico_no_lleva_datos_personales(self):
+        """El modo diagnóstico muestra el error para copiarlo: no debe filtrar correos, claves ni nombres."""
+        from services.registro_errores import construir_registro, texto_diagnostico
+        try:
+            raise ValueError("falló con ana.perez@correo.cl clave=secreta123 y el nombre 'Ana Pérez Soto'")
+        except ValueError as error:
+            registro = construir_registro(ValueError, error, error.__traceback__, "docente", "0.1.0", "android")
+        texto = texto_diagnostico(registro)
+        self.assertIn("ValueError", texto)
+        self.assertIn("Pantalla: docente · Versión 0.1.0 · android", texto)
+        self.assertIn("test_nucleo.py", texto)                                  # dónde pasó
+        for secreto in ("ana.perez@correo.cl", "secreta123", "Ana Pérez Soto"):
+            self.assertNotIn(secreto, texto)
+
+    def test_el_diagnostico_se_enciende_por_configuracion(self):
+        from services.configuracion import ConfigApp, Configuracion
+        self.assertFalse(ConfigApp().diagnostico)                              # apagado por defecto
+        config = Configuracion()
+        config._mezclar({"app": {"diagnostico": True}})
+        self.assertTrue(config.app.diagnostico)
+
     def test_estadisticas_sin_numpy_dan_lo_mismo(self):
         """En el APK no hay NumPy: el cálculo con Python puro debe coincidir con el de NumPy."""
         import services.estadisticas as est

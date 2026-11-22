@@ -106,6 +106,17 @@ def construir_registro(exc_type, exc, tb, pantalla: str = "", version: str = VER
             "huella": huella(tipo, ubicacion)}
 
 
+def texto_diagnostico(registro: dict) -> str:
+    """El detalle técnico de un error, listo para mostrarse o copiarse. Sale del registro ya limpiado: no lleva datos
+    de ninguna persona (ni correos, ni nombres, ni claves)."""
+    lineas = [f"{registro.get('tipo', '')}: {registro.get('mensaje', '')}".strip(),
+              f"Pantalla: {registro.get('pantalla') or '-'} · Versión {registro.get('version', '')} · "
+              f"{registro.get('plataforma') or '-'}"]
+    if registro.get("traza"):
+        lineas += ["", registro["traza"]]
+    return "\n".join(lineas)
+
+
 def registro_cierre_inesperado(ultima_pantalla: str, version: str = VERSION_APP, plataforma: str = "") -> dict:
     mensaje = ("La app se cerró sin registrar un error (puede ser el sistema, falta de memoria, un fallo nativo "
                "o que se la forzó a cerrar).")
