@@ -541,6 +541,30 @@ class PruebasPersistenciaJSON(unittest.TestCase):
         self.assertEqual(datos["cantidad"], 2)
         self.assertAlmostEqual(datos["nota_promedio"], (intentos[0].nota + intentos[1].nota) / 2)
 
+    def test_cairo_falso_para_el_apk(self):
+        """En el APK no existe «cairo» y KivyMD lo pedía al tocar cualquier botón (la app fallaba en cada acción)."""
+        import sys
+        from services.compat_android import MarcadorCairo, instalar_cairo_si_falta
+        original = sys.modules.get("cairo", "ausente")
+        try:
+            sys.modules["cairo"] = None                       # así «import cairo» falla, como en el teléfono
+            self.assertTrue(instalar_cairo_si_falta())
+            import cairo
+            for nombre in ("Context", "ImageSurface", "FORMAT_ARGB32", "Format", "SurfacePattern"):
+                self.assertIs(getattr(cairo, nombre), MarcadorCairo, nombre)     # lo que pide materialshapes al importar
+            with self.assertRaises(AttributeError):
+                cairo.__path__                                # lo que Python pregunta por su cuenta no se inventa
+            with self.assertRaises(RuntimeError) as cm:
+                cairo.Context()                               # usarlo de verdad avisa con claridad
+            self.assertIn("cairo", str(cm.exception))
+            sys.modules["cairo"] = object()                   # si cairo existe de verdad, no se toca nada
+            self.assertFalse(instalar_cairo_si_falta())
+        finally:
+            if original == "ausente":
+                sys.modules.pop("cairo", None)
+            else:
+                sys.modules["cairo"] = original
+
     def test_el_detalle_tecnico_no_lleva_datos_personales(self):
         """El modo diagnóstico muestra el error para copiarlo: no debe filtrar correos, claves ni nombres."""
         from services.registro_errores import construir_registro, texto_diagnostico

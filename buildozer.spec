@@ -27,6 +27,8 @@ version.filename = %(source.dir)s/services/version.py
 #  - NumPy y Matplotlib se dejan FUERA a propósito: en el teléfono la app calcula las estadísticas con Python puro
 #    y el gráfico de progreso muestra «Gráfico no disponible». Compila mucho más rápido y el APK pesa menos.
 #  - KivyMD 2.x (la que usa la app: MDButton, MDTextField...) se instala desde GitHub, no desde PyPI.
+#  - KivyMD importa «materialshapes», que a su vez pide «cairo» (no existe en el teléfono). No se puede instalar:
+#    la app lo reemplaza por un módulo de mentira (services/compat_android.py, que llama main.py). No usa esos widgets.
 requirements = python3,kivy==2.3.0,https://github.com/kivymd/KivyMD/archive/master.zip,materialyoucolor,materialshapes,asynckivy,asyncgui,exceptiongroup,pillow,certifi
 
 # Pantalla

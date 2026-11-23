@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from views.ventana import configurar_ventana
-configurar_ventana()  # va ANTES de importar el resto de Kivy
+configurar_ventana()  # va ANTES de importar el resto de Kivy (y de KivyMD)
 
 from kivymd.app import MDApp
 from kivy.properties import BooleanProperty, NumericProperty, StringProperty
