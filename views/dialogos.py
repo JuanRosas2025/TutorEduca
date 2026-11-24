@@ -49,8 +49,9 @@ class Dialogo(ModalView):
             self.cuerpo.add_widget(Texto(texto, tamano=14.5, color_texto=Paleta.TINTA_SUAVE, interlineado=1.25))
         if contenido is not None:
             self.cuerpo.add_widget(contenido)
+        from views.base_screen import ajustes_de_desplazamiento
         self.desplazable = ScrollView(size_hint_y=None, do_scroll_x=False, effect_cls=ScrollEffect,
-                                      bar_width=dp(3))
+                                      bar_width=dp(3), **ajustes_de_desplazamiento())
         self.desplazable.add_widget(self.cuerpo)
         self.tarjeta.add_widget(self.desplazable)
 

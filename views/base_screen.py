@@ -22,11 +22,21 @@ from views.estilo import Paleta, color
 from views.navegacion import BarraInferior, BarraSuperior
 
 
+def ajustes_de_desplazamiento() -> dict:
+    """
+    Cuándo un toque es «desplazar» y cuándo es «tocar un botón». Los valores de Kivy (55 ms y 20 sp) están pensados
+    para un mouse: en un celular, un dedo que empieza a arrastrar sobre un botón casi nunca recorre esa distancia en
+    tan poco tiempo, el toque se le entrega al botón y la pantalla ya no se mueve. Se usa lo mismo que Android
+    (8 dp de tolerancia) y un poco más de tiempo para decidir.
+    """
+    return {"scroll_timeout": 200, "scroll_distance": dp(8)}
+
+
 def crear_desplazable(padding=None, spacing=None) -> tuple[ScrollView, Columna]:
     """Crea un ScrollView vertical con una columna adentro que crece con su contenido."""
     scroll = ScrollView(do_scroll_x=False, bar_width=dp(4), bar_color=color(Paleta.TINTA_TENUE, 0.5),
                         bar_inactive_color=color(Paleta.TINTA_TENUE, 0.15), effect_cls=ScrollEffect,
-                        scroll_type=["bars", "content"])
+                        scroll_type=["bars", "content"], **ajustes_de_desplazamiento())
     columna = Columna(padding=padding if padding is not None else (dp(16), dp(16), dp(16), dp(28)),
                       spacing=spacing if spacing is not None else dp(14))
     scroll.add_widget(columna)

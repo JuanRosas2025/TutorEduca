@@ -17,7 +17,7 @@ from kivy.uix.image import Image as Imagen
 from models.modelos import EscalaNotas, EstadoRefuerzo
 from services.estadisticas import resumen
 from views.calendario_vista import CalendarioMes, lista_eventos, tarjeta_asistencia
-from views.componentes import (BarraProgreso, CajaNota, Columna, EstadoVacio, Etiqueta, Fila, FilaLista, Icono,
+from views.componentes import (BarraProgreso, Boton, CajaNota, Columna, EstadoVacio, Etiqueta, Fila, FilaLista, Icono,
                             InsigniaIcono, Metrica, Separador, Superficie, TarjetaTocable, Texto,
                             encabezado_seccion, insignia_nota)
 from views.estilo import FormatoTexto, Paleta, Tipografia, color

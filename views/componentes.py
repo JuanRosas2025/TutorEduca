@@ -346,7 +346,7 @@ class CampoTexto(BoxLayout):
         self.acento = acento
         self.entrada = MDTextField(
             MDTextFieldHintText(text=sugerencia), mode="outlined", text=texto, multiline=multilinea,
-            password=clave, write_tab=False, pos_hint={"center_y": 0.5},
+            password=clave, write_tab=False, pos_hint={"center_y": 0.5}, keyboard_mode="managed",
             theme_font_name="Custom", font_name=Tipografia.NORMAL, theme_font_size="Custom", font_size=sp(15),
             theme_line_color="Custom", line_color_normal=color(Paleta.LINEA), line_color_focus=color(acento),
             theme_text_color="Custom", text_color_normal=color(Paleta.TINTA), text_color_focus=color(Paleta.TINTA),
@@ -358,6 +358,9 @@ class CampoTexto(BoxLayout):
         if al_confirmar and not multilinea:
             self.entrada.bind(on_text_validate=lambda *_: al_confirmar())
         self.add_widget(self.entrada)
+        # Teclado: en Android, que cada campo pida y suelte el teclado por su cuenta compite (un campo lo suelta justo
+        # cuando el otro lo pide) y a veces no aparece. Se pide a mano, con una pequeña espera, y se suelta al perder el foco.
+        self.entrada.bind(focus=self._al_cambiar_foco)
         # El campo de KivyMD crece con el texto: el contenedor se ajusta a su alto.
         self.entrada.bind(height=lambda _campo, alto_campo: setattr(self, "height", alto_campo))
         Clock.schedule_once(lambda _dt: setattr(self, "height", self.entrada.height), 0)
@@ -373,6 +376,17 @@ class CampoTexto(BoxLayout):
     @texto.setter
     def texto(self, valor: str) -> None:
         self.entrada.text = valor
+
+    def _al_cambiar_foco(self, _campo, enfocado: bool) -> None:
+        Clock.unschedule(self._mostrar_teclado)
+        if enfocado:
+            Clock.schedule_once(self._mostrar_teclado, 0.1)
+        else:
+            self.entrada.hide_keyboard()
+
+    def _mostrar_teclado(self, _dt) -> None:
+        if self.entrada.focus:
+            self.entrada.show_keyboard()
 
     def _alternar_clave(self):
         self.entrada.password = not self.entrada.password
