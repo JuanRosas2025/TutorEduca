@@ -48,6 +48,7 @@ class Ajustes:
     confiar_proxy: bool = False                  # leer la IP real desde X-Forwarded-For (solo detrás de un proxy propio)
     max_cuerpo_bytes: int = 256 * 1024
     panel_activo: bool = True                    # sirve el panel web de administración en /panel
+    opiniones_por_hora: int = 8                  # opiniones que puede enviar una misma IP por hora (la encuesta es pública)
 
     @property
     def es_produccion(self) -> bool:
@@ -64,7 +65,8 @@ class Ajustes:
         bd = ConfigServidor(
             motor=motor, host=env.get("TUTOR_DB_HOST", "127.0.0.1"), puerto=_entero(env, "TUTOR_DB_PUERTO", 3306),
             usuario=env.get("TUTOR_DB_USUARIO", "tutor_api"), clave=env.get("TUTOR_DB_CLAVE", ""),
-            base_datos=env.get("TUTOR_DB_NOMBRE", "tutor_educa"), tiempo_espera=_entero(env, "TUTOR_DB_ESPERA", 5))
+            base_datos=env.get("TUTOR_DB_NOMBRE", "tutor_educa"), tiempo_espera=_entero(env, "TUTOR_DB_ESPERA", 5),
+            ssl_ca=(env.get("TUTOR_DB_SSL_CA") or "").strip())
         ajustes = cls(
             entorno=entorno, jwt_secreto=(env.get("TUTOR_JWT_SECRETO") or "").strip(), bd=bd,
             carpeta_datos=Path(env.get("TUTOR_DATOS", "datos_backend")),
@@ -76,7 +78,8 @@ class Ajustes:
             ia_cuota_diaria=_entero(env, "TUTOR_IA_CUOTA_DIARIA", 40),
             ia_por_minuto=_entero(env, "TUTOR_IA_POR_MINUTO", 6),
             confiar_proxy=(env.get("TUTOR_CONFIAR_PROXY", "0") == "1"),
-            panel_activo=(env.get("TUTOR_PANEL", "1") != "0"))
+            panel_activo=(env.get("TUTOR_PANEL", "1") != "0"),
+            opiniones_por_hora=_entero(env, "TUTOR_OPINIONES_POR_HORA", 8))
         return ajustes.validado()
 
     def validado(self) -> "Ajustes":
@@ -90,8 +93,11 @@ class Ajustes:
                 raise AjustesInvalidos("En producción la base de datos debe ser MySQL (TUTOR_DB_MOTOR=mysql).")
             if not self.bd.clave:
                 raise AjustesInvalidos("En producción TUTOR_DB_CLAVE no puede estar vacía.")
-            if self.bd.usuario == "root":
-                raise AjustesInvalidos("No uses el usuario root de MySQL: crea un usuario solo para esta API.")
+            if self.bd.usuario in ("root", "dbmasteruser"):
+                raise AjustesInvalidos("No uses el usuario administrador de MySQL (root o dbmasteruser): crea un usuario "
+                                       "solo para esta API, con permisos solo sobre la base tutor_educa.")
+            if self.bd.ssl_ca and not Path(self.bd.ssl_ca).is_file():
+                raise AjustesInvalidos("TUTOR_DB_SSL_CA apunta a un archivo que no existe: " + self.bd.ssl_ca)
         elif not self.jwt_secreto:
             # Solo para desarrollo: los tokens dejan de valer al reiniciar el servidor.
             self.jwt_secreto = secrets.token_urlsafe(48)

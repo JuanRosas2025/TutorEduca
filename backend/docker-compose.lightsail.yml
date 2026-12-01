@@ -1,0 +1,53 @@
+# Producción en AWS Lightsail con BASE DE DATOS ADMINISTRADA (la que crea Lightsail, con respaldos automáticos):
+#   solo se levantan dos contenedores aquí: caddy (HTTPS) y api. La base de datos NO está en este archivo.
+#
+#   1) cp backend/.env.ejemplo .env   y completar los valores de la sección «Base administrada»
+#   2) bajar el certificado de la base (ver backend/LIGHTSAIL.md, paso 7) a backend/certificados/global-bundle.pem
+#   3) docker compose -f backend/docker-compose.lightsail.yml --env-file .env up -d --build
+#
+# Solo «caddy» se expone a internet (puertos 80 y 443). La API vive en una red interna.
+# La guía completa, paso a paso, está en backend/LIGHTSAIL.md.
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      TUTOR_DOMINIO: ${TUTOR_DOMINIO:?Falta TUTOR_DOMINIO en .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+    depends_on: [api]
+    networks: [publica, interna]
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      TUTOR_ENTORNO: produccion
+      TUTOR_JWT_SECRETO: ${TUTOR_JWT_SECRETO:?Falta TUTOR_JWT_SECRETO en .env}
+      TUTOR_DB_MOTOR: mysql
+      TUTOR_DB_HOST: ${TUTOR_DB_HOST:?Falta TUTOR_DB_HOST en .env (la dirección de la base de datos de Lightsail)}
+      TUTOR_DB_PUERTO: ${TUTOR_DB_PUERTO:-3306}
+      TUTOR_DB_USUARIO: ${TUTOR_DB_USUARIO:-tutor_api}
+      TUTOR_DB_CLAVE: ${TUTOR_DB_CLAVE:?Falta TUTOR_DB_CLAVE en .env}
+      TUTOR_DB_NOMBRE: ${TUTOR_DB_NOMBRE:-tutor_educa}
+      TUTOR_DB_SSL_CA: /certificados/global-bundle.pem      # conexión cifrada y verificada con la base
+      TUTOR_IA_API_KEY: ${TUTOR_IA_API_KEY:-}
+      TUTOR_IA_CUOTA_DIARIA: ${TUTOR_IA_CUOTA_DIARIA:-40}
+      TUTOR_IA_POR_MINUTO: ${TUTOR_IA_POR_MINUTO:-6}
+      TUTOR_OPINIONES_POR_HORA: ${TUTOR_OPINIONES_POR_HORA:-8}
+      TUTOR_CONFIAR_PROXY: "1"        # la IP real de cada persona llega por Caddy (X-Forwarded-For)
+    volumes:
+      - ./certificados:/certificados:ro
+    networks: [interna]
+
+networks:
+  publica: {}
+  interna: {}           # la API no publica ningún puerto: solo Caddy (80 y 443) es visible desde internet
+
+volumes:
+  caddy_datos: {}

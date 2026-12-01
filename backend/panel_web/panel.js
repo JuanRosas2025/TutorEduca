@@ -20,7 +20,7 @@
 
   const estado = { sesion: null, pagina: "personas", colegios: [], colegioId: null, cursos: [], personas: [],
                    docentes: [], filtros: { rol: "", buscar: "", curso: "" }, cargando: false, error: "",
-                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null,
+                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null, opiniones: null,
                    eventosAnio: new Date().getFullYear() };
 
   // ======================================================================================================
@@ -369,6 +369,8 @@
       [estado.cursos, estado.personas] = await Promise.all([
         pedir("GET", `/admin/cursos${consulta()}`),
         pedir("GET", `/admin/usuarios${consulta({ limite: LIMITE_PERSONAS })}`)]);
+    } else if (estado.pagina === "opiniones") {
+      estado.opiniones = await pedir("GET", "/admin/opiniones");
     } else if (estado.pagina === "calendario") {
       [estado.cursos, estado.eventos, estado.reloj] = await Promise.all([
         pedir("GET", `/admin/cursos${consulta()}`),
@@ -424,7 +426,7 @@
     if (!estado.sesion) return;
     const u = estado.sesion.usuario;
     const paginas = [["personas", "Personas"], ["cursos", "Cursos"], ["calendario", "Calendario"], ["errores", "Errores"]];
-    if (esSuper()) paginas.push(["colegios", "Colegios"]);
+    if (esSuper()) paginas.push(["opiniones", "Opiniones"], ["colegios", "Colegios"]);
 
     let selectorColegio = null;
     if (esSuper() && estado.pagina !== "colegios" && estado.pagina !== "errores") {
@@ -452,6 +454,7 @@
     else if (esSuper() && estado.colegioId === null && estado.pagina !== "errores")
       contenido = h("p", { clase: "vacio" }, "Aún no hay colegios activos. Crea uno en la sección Colegios.");
     else if (estado.pagina === "calendario") contenido = vistaCalendario();
+    else if (estado.pagina === "opiniones") contenido = vistaOpiniones();
     else contenido = estado.pagina === "cursos" ? vistaCursos() : vistaPersonas();
     RAIZ.replaceChildren(cabecera, menu, h("main", {}, contenido));
   }
@@ -852,6 +855,74 @@
       avisar("Evento guardado.", "exito");
       await ir("calendario");
     });
+  }
+
+  // ======================================================================================================
+  // Opiniones: resultados de la mini encuesta (solo el superadministrador)
+  // ======================================================================================================
+  const PERFILES_OPINION = { docente: "Docente", apoderado: "Apoderado", estudiante: "Estudiante", otro: "Otro" };
+
+  // CSV para abrir en Excel o Google Sheets. Una celda que empieza con = + - @ se podría tomar como fórmula: se le antepone '.
+  function aCsv(items) {
+    const celda = (valor) => {
+      let texto = valor === null || valor === undefined ? "" : String(valor).replace(/\r?\n/g, " ");
+      if (/^[=+\-@]/.test(texto)) texto = "'" + texto;
+      return `"${texto.replace(/"/g, '""')}"`;
+    };
+    const columnas = ["recibido_en", "perfil", "facil", "util", "gusto", "cambiar", "quien", "version_app", "plataforma"];
+    const filas = items.map((i) => columnas.map((c) => celda(i[c])).join(","));
+    return "\ufeff" + [columnas.join(","), ...filas].join("\r\n");
+  }
+
+  function descargarCsv() {
+    const archivo = new Blob([aCsv(estado.opiniones.items)], { type: "text/csv;charset=utf-8" });
+    const enlace = h("a", { href: URL.createObjectURL(archivo), download: "opiniones-tutor-educa.csv" });
+    document.body.append(enlace);
+    enlace.click();
+    enlace.remove();
+  }
+
+  function borrarOpinion(opinion) {
+    confirmar("¿Borrar esta opinión?", "Se elimina para siempre (úsalo para quitar mensajes de prueba o basura).", "Borrar",
+      async (cerrar) => {
+        await pedir("DELETE", `/admin/opiniones/${opinion.id}`);
+        cerrar();
+        avisar("Opinión borrada.", "exito");
+        await ir("opiniones");
+      }, true);
+  }
+
+  function vistaOpiniones() {
+    const datos = estado.opiniones;
+    const r = datos.resumen;
+    const promedio = (v) => (v === null || v === undefined ? "–" : Number(v).toFixed(1).replace(".", ",") + " de 5");
+    const resumen = h("div", { clase: "resumen", id: "resumen-opiniones" },
+      h("p", {}, h("strong", {}, String(r.total)), r.total === 1 ? " opinión recibida" : " opiniones recibidas"),
+      h("p", {}, "Facilidad de uso (promedio): ", h("strong", {}, promedio(r.promedio_facil))),
+      h("p", {}, "Utilidad en el colegio (promedio): ", h("strong", {}, promedio(r.promedio_util))),
+      h("p", {}, "Por perfil: ", Object.entries(r.por_perfil).map(([k, n]) => `${PERFILES_OPINION[k] || k}: ${n}`).join(" · ") || "–"));
+    const tabla = datos.items.length
+      ? h("table", { clase: "tabla" },
+          h("thead", {}, h("tr", {}, ["Fecha", "Perfil", "Fácil", "Útil", "Lo que gustó", "Qué cambiaría", "Quién", "Acciones"]
+            .map((t) => h("th", { scope: "col" }, t)))),
+          h("tbody", {}, datos.items.map((o) => h("tr", { "data-opinion": o.id },
+            h("td", { "data-etiqueta": "Fecha" }, fechaCorta(o.recibido_en)),
+            h("td", { "data-etiqueta": "Perfil" }, PERFILES_OPINION[o.perfil] || o.perfil),
+            h("td", { "data-etiqueta": "Fácil" }, o.facil ?? "–"),
+            h("td", { "data-etiqueta": "Útil" }, o.util ?? "–"),
+            h("td", { "data-etiqueta": "Lo que gustó" }, o.gusto || "–"),
+            h("td", { "data-etiqueta": "Qué cambiaría" }, o.cambiar || "–"),
+            h("td", { "data-etiqueta": "Quién" }, o.quien || "–"),
+            h("td", { "data-etiqueta": "Acciones" }, h("button", { clase: "boton peligro chico", type: "button",
+              "data-accion": "borrar-opinion", alClick: () => borrarOpinion(o) }, "Borrar"))))))
+      : h("p", { clase: "vacio" }, "Todavía no llega ninguna opinión.");
+    return h("div", { clase: "formulario" },
+      h("div", { clase: "barra" }, h("h2", {}, "Opiniones"),
+        datos.items.length ? h("button", { clase: "boton contorno", type: "button", id: "descargar-opiniones",
+          alClick: descargarCsv }, "Descargar CSV") : null),
+      h("p", { clase: "nota" }, "Resultados de la mini encuesta que se envía desde la app (no pide cuenta). "
+        + "Lo que escriben las personas se muestra como texto, nunca como código."),
+      resumen, tabla);
   }
 
   // ======================================================================================================

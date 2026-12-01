@@ -21,7 +21,7 @@ sys.path.insert(0, str(RAIZ))
 TEMPORAL = Path(tempfile.mkdtemp())
 os.environ["TUTOR_EDUCA_DATOS"] = str(TEMPORAL / "datos")
 
-import main  # noqa: E402  (configura Kivy antes de crear la ventana)
+import aplicacion as main  # noqa: E402  (configura Kivy antes de crear la ventana)
 from kivy.clock import Clock  # noqa: E402
 from kivy.core.window import Window  # noqa: E402
 from kivy.uix.modalview import ModalView  # noqa: E402

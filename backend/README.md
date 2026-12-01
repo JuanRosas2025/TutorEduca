@@ -246,7 +246,13 @@ cd pruebas\panel ; npm install ; cd ..\..
 python -m unittest pruebas.test_panel
 ```
 
-## Desplegarlo (Lightsail u otro servidor con Docker)
+## Desplegarlo en AWS Lightsail (instancia + base de datos administrada)
+
+**Guía paso a paso, para una persona sin experiencia en servidores: [`LIGHTSAIL.md`](LIGHTSAIL.md)** (usa
+`docker-compose.lightsail.yml`: solo Caddy y la API; la base la administra Lightsail, con conexión cifrada y verificada
+mediante `TUTOR_DB_SSL_CA`).
+
+## Desplegarlo todo en un solo servidor con Docker (la base también en un contenedor)
 
 1. Servidor Linux con Docker y un dominio que apunte a su IP. Firewall: solo 80 y 443 (y SSH desde tu IP).
 2. `cp backend/.env.ejemplo .env` y completa los valores (secreto, contraseñas, dominio).
@@ -275,7 +281,9 @@ docker compose exec api python -m backend.crear_usuario admin directora@colegio.
 
 ## Variables de entorno
 
-Ver `backend/.env.ejemplo`. Las demás tienen valores por defecto razonables: `TUTOR_MINUTOS_ACCESO`,
+Ver `backend/.env.ejemplo`. También existen `TUTOR_DB_SSL_CA` (ruta del certificado para conectar cifrado a una base
+administrada) y `TUTOR_OPINIONES_POR_HORA` (opiniones por persona y por hora en la mini encuesta; 8 por defecto).
+Las demás tienen valores por defecto razonables: `TUTOR_MINUTOS_ACCESO`,
 `TUTOR_DIAS_RENOVACION`, `TUTOR_IA_MODELO`, `TUTOR_IA_MAX_TOKENS`, `TUTOR_PANEL` (`0` apaga el panel web),
 `TUTOR_CONFIAR_PROXY` (ya activo en Docker, porque Caddy va delante).
 
@@ -318,3 +326,17 @@ se corrija. Código: `backend/reloj.py`.
 | Estado del reloj (administradores) | `GET /admin/servidor/hora`; también se ve en el panel, pestaña **Calendario** |
 | Confirmar la hora (solo superadministrador) | `POST /admin/servidor/hora/confirmar`: para cuando el reloj estaba adelantado, ya se corrigió y la marca quedó en el futuro |
 | En la instalación | activar la sincronización automática de hora (`timedatectl` → «System clock synchronized: yes») |
+
+## Mini encuesta de opinión
+
+| Qué | Dónde |
+|---|---|
+| Preguntas, validación y limpieza (Python puro) | `services/opinion.py` (la usan la app y el servidor) |
+| Tabla | `opiniones` (solo en el servidor). **Base MySQL existente: `database/migracion_opiniones.sql`**; una instalación nueva con `tutor_educa_produccion.sql` ya la trae |
+| Enviar (**pública, sin cuenta**) | `POST /opiniones`: validada de nuevo en el servidor, límite por IP (`TUTOR_OPINIONES_POR_HORA`) y en total, tope de 5.000 guardadas, y repetir el mismo código no duplica |
+| Leer y borrar (solo superadministrador) | `GET /admin/opiniones`, `DELETE /admin/opiniones/{id}`; en el panel, pestaña **Opiniones** (resumen, tabla y «Descargar CSV» seguro para Excel) |
+| En la app | botón «Enviar mi opinión» en los tres perfiles. Sin internet queda guardada en el teléfono y se envía sola; la dirección es `app.opiniones_url` de `config.json` (o la del servidor del colegio si usa el motor http) |
+
+Es pública a propósito (la puede responder quien solo prueba la versión de demostración), por eso la defienden los límites
+y la validación; lo que escriben las personas se muestra en el panel siempre como texto, nunca como código. Pide que no se
+escriban datos personales de estudiantes.

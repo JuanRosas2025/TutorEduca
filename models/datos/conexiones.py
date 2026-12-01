@@ -175,7 +175,7 @@ class ConexionMySQL(ConexionBD):
     }
 
     def __init__(self, host: str, puerto: int, usuario: str, clave: str, base_datos: str,
-                 tiempo_espera: int = 3):
+                 tiempo_espera: int = 3, ssl_ca: str = ""):
         super().__init__()
         try:
             import pymysql  # se importa aquí para que la app funcione aunque no esté instalado
@@ -186,6 +186,8 @@ class ConexionMySQL(ConexionBD):
                                 database=base_datos, charset="utf8mb4", autocommit=True,
                                 cursorclass=pymysql.cursors.DictCursor,
                                 connect_timeout=tiempo_espera, read_timeout=15, write_timeout=15)
+        if ssl_ca:          # conexión cifrada y verificada (base de datos administrada en la nube)
+            self._parametros.update(ssl_ca=ssl_ca, ssl_verify_cert=True, ssl_verify_identity=True)
         self._con = None
         self._conectar()
 

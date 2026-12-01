@@ -1,0 +1,1 @@
+# Aquí va global-bundle.pem (el certificado de la base de datos). Ver backend/LIGHTSAIL.md, paso 7.

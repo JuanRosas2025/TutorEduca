@@ -1,6 +1,6 @@
 -- ===============================================================
 -- Tutor Educa: base de datos para MySQL / MariaDB (PRODUCCIÓN)
--- Generado el 21-11-2026 con herramientas/generar_sql_mysql.py
+-- Generado el 26-11-2026 con herramientas/generar_sql_mysql.py
 --
 -- Solo crea las tablas que falten y carga la materia. Las cuentas se crean con:
 --     python -m backend.crear_usuario ...
@@ -237,6 +237,20 @@ CREATE TABLE IF NOT EXISTS errores_app (
   huella VARCHAR(16) NOT NULL,
   FOREIGN KEY (colegio_id) REFERENCES colegios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Errores y cierres inesperados de la app. Sin datos personales: solo colegio, perfil y causa';
+
+CREATE TABLE IF NOT EXISTS opiniones (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  recibido_en DATETIME NOT NULL,
+  perfil ENUM('docente', 'apoderado', 'estudiante', 'otro') NOT NULL DEFAULT 'otro',
+  version_app VARCHAR(20),
+  plataforma VARCHAR(20),
+  facil INT,
+  util INT,
+  gusto TEXT,
+  cambiar TEXT,
+  quien VARCHAR(120)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Mini encuesta de opinión: se envía desde la app sin necesidad de tener cuenta. 1 a 5 en facil y util';
 
 CREATE TABLE IF NOT EXISTS estado_servidor (
   clave VARCHAR(40) NOT NULL PRIMARY KEY,

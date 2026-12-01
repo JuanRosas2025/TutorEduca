@@ -58,6 +58,31 @@ class ServidorRemoto(RepositorioTutor):
         self.es_demo = es_demo
         self.reloj_utc = None          # solo para pruebas: función que entrega la hora (UTC) en vez del reloj real
 
+    # --- Opiniones (mini encuesta) --------------------------------------------------------------------
+    MAX_OPINIONES = 5000                  # tope del buzón: protege la base de un envío masivo
+
+    def contar_opiniones(self) -> int:
+        return int(self.bd.valor("SELECT COUNT(*) FROM opiniones", (), 0))
+
+    def guardar_opinion(self, datos: dict, recibido_en: str) -> bool:
+        """Guarda una opinión ya validada. Si el código ya existe (un reintento) no la duplica: devuelve False."""
+        if self.bd.consultar_uno("SELECT id FROM opiniones WHERE codigo = ?", (datos["codigo"],)):
+            return False
+        fila = {k: datos.get(k) for k in ("codigo", "perfil", "version_app", "plataforma", "facil", "util", "gusto",
+                                         "cambiar", "quien")}
+        fila["recibido_en"] = recibido_en
+        self.bd.insertar("opiniones", fila)
+        return True
+
+    def listar_opiniones(self, limite: int = 1000) -> list[dict]:
+        return self.bd.consultar("SELECT * FROM opiniones ORDER BY recibido_en DESC, id DESC LIMIT ?", (int(limite),))
+
+    def borrar_opinion(self, opinion_id: int) -> bool:
+        if not self.bd.consultar_uno("SELECT id FROM opiniones WHERE id = ?", (int(opinion_id),)):
+            return False
+        self.bd.ejecutar("DELETE FROM opiniones WHERE id = ?", (int(opinion_id),))
+        return True
+
     # --- Reloj del servidor ---------------------------------------------------------------------------
     CLAVE_HORA_VISTA = "ultima_hora_utc"
     FORMATO_HORA_VISTA = "%Y-%m-%d %H:%M:%S"
@@ -275,7 +300,7 @@ class GestorServidor:
 
     def _conectar_mysql(self) -> ServidorRemoto:
         c = self.config
-        conexion = ConexionMySQL(c.host, c.puerto, c.usuario, c.clave, c.base_datos, c.tiempo_espera)
+        conexion = ConexionMySQL(c.host, c.puerto, c.usuario, c.clave, c.base_datos, c.tiempo_espera, c.ssl_ca)
         existe = conexion.valor("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? "
                                 "AND table_name = 'usuarios'", (c.base_datos,), 0)
         if not existe:

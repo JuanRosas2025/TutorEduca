@@ -24,12 +24,14 @@ from views.estudiante_screen import PantallaEstudiante
 from views.ficha_estudiante_screen import PantallaFichaEstudiante
 from views.ingreso_screen import PantallaIngreso
 from views.leccion_screen import PantallaLeccion
+from views.opinion_screen import PantallaOpinion
 from views.raiz import RaizApp
 from services.almacen_json import AlmacenIntentos
 from services.autenticacion import ServicioAutenticacion
 from services.conexion import MonitorConexion
 from services.datos_app import ServicioDatos
 from services.gestion_docente import ServicioGestion
+from services.opinion_cliente import ServicioOpiniones, url_de_opiniones
 from services.ia.conversacion import ServicioTutorIA
 from services.sincronizacion import ServicioSincronizacion
 from services.tareas import EjecutorEnSegundoPlano
@@ -73,6 +75,7 @@ class ConstruccionApp:
                                    almacen=AlmacenIntentos(carpeta / "intentos.json"))
         self.gestion = ServicioGestion(self.gestor_servidor, self.sincronizacion, self.monitor, self.local)
         self.tutor_ia = ServicioTutorIA(self.configuracion.ia, self.datos, self.gestor_servidor)
+        self.opiniones = ServicioOpiniones(carpeta, url_de_opiniones(self.configuracion))
         self.pendientes = self.local.cantidad_pendientes()
         self._sincronizar_de_nuevo = False
         self._historial: list[str] = []
@@ -85,7 +88,7 @@ class ConstruccionApp:
         for clase, nombre in ((PantallaIngreso, "ingreso"), (PantallaEstudiante, "estudiante"),
                                 (PantallaLeccion, "leccion"), (PantallaChat, "chat"), (PantallaDocente, "docente"),
                                 (PantallaFichaEstudiante, "ficha"), (PantallaApoderado, "apoderado"),
-                                (PantallaCalculadora, "calculadora")):
+                                (PantallaCalculadora, "calculadora"), (PantallaOpinion, "opinion")):
             self.gestor.add_widget(clase(self, name=nombre))
 
         # 3. Conexión: se busca el servidor en segundo plano y se revisa cada cierto tiempo.
@@ -94,6 +97,8 @@ class ConstruccionApp:
         self.ejecutor_datos.enviar(self.gestor_servidor.inicializar, self._servidor_listo)
         Clock.schedule_interval(lambda _dt: self.monitor.comprobar(),
                                 max(5, self.configuracion.app.intervalo_sincronizacion))
+        if self.opiniones.disponible and len(self.opiniones.cola):        # opiniones que no se pudieron enviar antes
+            Clock.schedule_once(lambda _dt: self.ejecutor_datos.enviar(self.opiniones.reintentar_pendientes), 8)
         return self.raiz
 
     def on_pause(self):

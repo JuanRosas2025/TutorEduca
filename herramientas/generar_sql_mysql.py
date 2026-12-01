@@ -204,6 +204,29 @@ def generar_migracion_calendario(base_datos: str = "tutor_educa") -> str:
     ])
 
 
+def generar_migracion_opiniones(base_datos: str = "tutor_educa") -> str:
+    """SQL único para una base existente: agrega la tabla de la mini encuesta de opinión."""
+    tabla = TABLAS_POR_NOMBRE["opiniones"]
+    indices = [f"CREATE INDEX idx_opiniones_{c} ON opiniones ({c});" for c in tabla.indices]
+    return "\n".join([
+        "-- ===============================================================",
+        "-- Tutor Educa: migración de la mini encuesta de opinión",
+        f"-- Generado el {date.today():%d-%m-%Y} con herramientas/generar_sql_mysql.py --migracion-opiniones",
+        "--",
+        "-- Qué hace: crea la tabla opiniones, donde se guardan las respuestas de la mini encuesta que se envía desde la",
+        "-- app. No cambia ni borra ningún dato existente. Ejecútalo UNA sola vez.",
+        "-- Si instalas el servidor desde cero con tutor_educa_produccion.sql, ya viene incluida y NO hace falta.",
+        "-- ===============================================================",
+        "",
+        "SET NAMES utf8mb4;",
+        f"USE {base_datos};",
+        "",
+        tabla.sentencias("mysql")[0] + ";",
+        *indices,
+        "",
+    ])
+
+
 def generar_migracion_reloj(base_datos: str = "tutor_educa") -> str:
     """SQL único para una base existente: agrega la tabla donde el servidor recuerda la última hora que vio su reloj."""
     return "\n".join([
@@ -225,6 +248,11 @@ def generar_migracion_reloj(base_datos: str = "tutor_educa") -> str:
 
 
 if __name__ == "__main__":
+    if "--migracion-opiniones" in sys.argv[1:]:
+        destino = RAIZ / "database" / "migracion_opiniones.sql"
+        destino.write_text(generar_migracion_opiniones(), encoding="utf-8")
+        print(f"Listo: {destino.relative_to(RAIZ)}")
+        sys.exit(0)
     if "--migracion-reloj" in sys.argv[1:]:
         destino = RAIZ / "database" / "migracion_reloj.sql"
         destino.write_text(generar_migracion_reloj(), encoding="utf-8")

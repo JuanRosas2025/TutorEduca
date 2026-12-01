@@ -32,7 +32,8 @@ from backend.reloj import ErrorReloj, VigilanteReloj
 from backend.seguridad_api import LimitadorVentana, ServicioTokens, TokenInvalido
 from models.datos.conexiones import ErrorConexion
 from models.datos.servidor import GestorServidor
-from models.modelos import Rol, Usuario
+from models.modelos import FORMATO_FECHA, Rol, Usuario
+from services import calendario, opinion
 from services.seguridad import GestorClaves
 
 auditoria = logging.getLogger("tutor.auditoria")
@@ -50,6 +51,19 @@ class LoginIn(BaseModel):
 class Estricto(BaseModel):
     """Rechaza campos que no existen: un error de escritura no se ignora en silencio."""
     model_config = ConfigDict(extra="forbid")
+
+
+class OpinionIn(Estricto):
+    """Una respuesta de la mini encuesta. Se vuelve a validar en el servidor (services/opinion.py)."""
+    codigo: str = Field(min_length=8, max_length=40)
+    perfil: str = Field(default="otro", max_length=12)
+    version_app: str = Field(default="", max_length=20)
+    plataforma: str = Field(default="", max_length=20)
+    facil: int | None = Field(default=None, ge=1, le=5)
+    util: int | None = Field(default=None, ge=1, le=5)
+    gusto: str = Field(default="", max_length=1200)
+    cambiar: str = Field(default="", max_length=1200)
+    quien: str = Field(default="", max_length=200)
 
 
 class ActivarIn(Estricto):
@@ -172,6 +186,8 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
     tokens = ServicioTokens(ajustes.jwt_secreto, ajustes.minutos_acceso, ajustes.dias_renovacion, **kwargs_reloj)
     fallos_correo = LimitadorVentana(ajustes.login_max_fallos, ajustes.login_ventana_seg, **kwargs_reloj)
     fallos_ip = LimitadorVentana(ajustes.login_max_fallos_ip, ajustes.login_ventana_seg, **kwargs_reloj)
+    opiniones_ip = LimitadorVentana(ajustes.opiniones_por_hora, 3600, **kwargs_reloj)    # por persona (IP)
+    opiniones_todas = LimitadorVentana(ajustes.opiniones_por_hora * 40, 3600, **kwargs_reloj)  # tope general
     ia = ServicioIAServidor(ajustes, proveedor_ia)
     app.state.ajustes, app.state.gestor, app.state.tokens, app.state.ia = ajustes, gestor, tokens, ia
 
@@ -380,6 +396,54 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
             raise _error(503, "El servidor no puede conectarse a la base de datos.")
         auditoria.info("cuentas ok actor=%s accion=%s", actor.id, accion)       # nunca se registran los códigos
         return resultado
+
+    # --- Opiniones: mini encuesta ---------------------------------------------------------------------
+    @app.post("/opiniones", status_code=201)
+    def enviar_opinion(datos: OpinionIn, request: Request):
+        """Pública (no pide cuenta, para que cualquiera que pruebe la app pueda opinar), pero limitada por IP y en
+        total, validada otra vez aquí y con un tope de opiniones guardadas. Enviar dos veces lo mismo no duplica."""
+        espera = opiniones_ip.intentar(ip_de(request)) or opiniones_todas.intentar("todas")
+        if espera:
+            raise _error(429, "Enviaste varias opiniones seguidas. Intenta de nuevo más tarde.", espera)
+        try:
+            limpia = opinion.validar(datos.model_dump())
+        except opinion.ErrorOpinion as error:
+            raise _error(422, str(error))
+        repo = servidor()
+        try:
+            if repo.contar_opiniones() >= repo.MAX_OPINIONES:
+                raise _error(503, "El buzón de opiniones está lleno. Intenta de nuevo más tarde.")
+            nueva = repo.guardar_opinion(limpia, calendario.ahora_chile(repo.ahora_utc()).strftime(FORMATO_FECHA))
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        auditoria.info("opinion recibida perfil=%s nueva=%s", limpia["perfil"], nueva)
+        return {"ok": True, "nueva": nueva}
+
+    def _exigir_super(actor: Usuario, accion: str) -> None:
+        if actor.rol != Rol.SUPERADMIN:
+            auditoria.warning("cuentas denegado actor=%s accion=%s", actor.id, accion)
+            raise _error(403, "Solo el superadministrador puede ver las opiniones.")
+
+    @app.get("/admin/opiniones")
+    def admin_opiniones(actor: Usuario = Depends(administrador)):
+        _exigir_super(actor, "opiniones.listar")
+        try:
+            filas = servidor().listar_opiniones()
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        items = [{**f, "id": int(f["id"]), "recibido_en": str(f["recibido_en"])} for f in filas]
+        return {"resumen": opinion.resumen(items), "items": items}
+
+    @app.delete("/admin/opiniones/{opinion_id}")
+    def admin_borrar_opinion(opinion_id: int, actor: Usuario = Depends(administrador)):
+        _exigir_super(actor, "opiniones.borrar")
+        try:
+            if not servidor().borrar_opinion(opinion_id):
+                raise _error(404, "Esa opinión no existe.")
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        auditoria.warning("opinion borrada actor=%s id=%s", actor.id, opinion_id)
+        return {"ok": True}
 
     # --- Hora del servidor ----------------------------------------------------------------------------
     @app.get("/admin/servidor/hora")
