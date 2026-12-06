@@ -83,6 +83,92 @@ class ServidorRemoto(RepositorioTutor):
         self.bd.ejecutar("DELETE FROM opiniones WHERE id = ?", (int(opinion_id),))
         return True
 
+    # --- Tutor de IA: interruptor, uso mensual, contactos y alertas ---------------------------------------
+    CLAVE_IA_APAGADA = "ia_apagada"
+
+    def ia_apagada(self) -> bool:
+        return self.bd.valor("SELECT valor FROM estado_servidor WHERE clave = ?", (self.CLAVE_IA_APAGADA,), "0") == "1"
+
+    def fijar_ia_apagada(self, apagada: bool) -> None:
+        self.bd.insertar("estado_servidor", {"clave": self.CLAVE_IA_APAGADA, "valor": "1" if apagada else "0"},
+                         reemplazar=True)
+
+    def uso_ia_mes(self, colegio_id: int, mes: str) -> dict:
+        fila = self.bd.consultar_uno("SELECT mensajes, tokens FROM uso_ia WHERE colegio_id = ? AND mes = ?",
+                                     (int(colegio_id), mes))
+        return {"mensajes": int(fila["mensajes"]), "tokens": int(fila["tokens"])} if fila else {"mensajes": 0, "tokens": 0}
+
+    def sumar_uso_ia(self, colegio_id: int, mes: str, mensajes: int, tokens: int) -> None:
+        with self.bd.transaccion():
+            fila = self.bd.consultar_uno("SELECT id FROM uso_ia WHERE colegio_id = ? AND mes = ?", (int(colegio_id), mes))
+            if fila:
+                self.bd.ejecutar("UPDATE uso_ia SET mensajes = mensajes + ?, tokens = tokens + ? WHERE id = ?",
+                                 (int(mensajes), int(tokens), int(fila["id"])))
+            else:
+                self.bd.insertar("uso_ia", {"colegio_id": int(colegio_id), "mes": mes, "mensajes": int(mensajes),
+                                            "tokens": int(tokens)})
+
+    def contactos_alerta(self, colegio_id: int) -> list[dict]:
+        """Los adultos designados (principal y respaldo) con su nombre y correo, en orden."""
+        return self.bd.consultar(
+            "SELECT c.orden, c.usuario_id, u.nombre, u.correo, u.activo FROM contactos_alerta c "
+            "JOIN usuarios u ON u.id = c.usuario_id WHERE c.colegio_id = ? ORDER BY c.orden", (int(colegio_id),))
+
+    def fijar_contactos_alerta(self, colegio_id: int, principal_id: int, respaldo_id: int) -> None:
+        with self.bd.transaccion():
+            self.bd.ejecutar("DELETE FROM contactos_alerta WHERE colegio_id = ?", (int(colegio_id),))
+            self.bd.insertar("contactos_alerta", {"colegio_id": int(colegio_id), "orden": 1, "usuario_id": int(principal_id)})
+            self.bd.insertar("contactos_alerta", {"colegio_id": int(colegio_id), "orden": 2, "usuario_id": int(respaldo_id)})
+
+    def crear_alerta_ia(self, colegio_id: int, usuario_id: int, nivel: str, origen: str, extracto: str, creada_en: str,
+                        espera_min: int = 30) -> int | None:
+        """Guarda la alerta (solo el extracto). Si el mismo estudiante ya tiene una alerta reciente no crea otra, para no
+        llenar la bandeja de la persona que la revisa: devuelve None."""
+        reciente = self.bd.consultar_uno(
+            "SELECT id, creada_en FROM alertas_ia WHERE colegio_id = ? AND usuario_id = ? ORDER BY id DESC LIMIT 1",
+            (int(colegio_id), int(usuario_id)))
+        if reciente:
+            try:
+                antes = datetime.strptime(str(reciente["creada_en"])[:19], "%Y-%m-%d %H:%M:%S")
+                ahora = datetime.strptime(creada_en[:19], "%Y-%m-%d %H:%M:%S")
+                if (ahora - antes).total_seconds() < espera_min * 60:
+                    return None
+            except ValueError:
+                pass
+        return int(self.bd.insertar("alertas_ia", {
+            "colegio_id": int(colegio_id), "usuario_id": int(usuario_id), "nivel": nivel, "origen": origen,
+            "extracto": (extracto or "")[:300], "creada_en": creada_en}))
+
+    def listar_alertas_ia(self, colegio_id: int, limite: int = 200) -> list[dict]:
+        return self.bd.consultar(
+            "SELECT id, colegio_id, nivel, origen, creada_en, recibida_por, recibida_en, escalada_en FROM alertas_ia "
+            "WHERE colegio_id = ? ORDER BY id DESC LIMIT ?", (int(colegio_id), int(limite)))
+
+    def alerta_ia(self, alerta_id: int) -> dict | None:
+        return self.bd.consultar_uno("SELECT * FROM alertas_ia WHERE id = ?", (int(alerta_id),))
+
+    def registrar_acceso_alerta(self, alerta_id: int, usuario_id: int, accion: str, en: str) -> None:
+        self.bd.insertar("alertas_ia_accesos", {"alerta_id": int(alerta_id), "usuario_id": int(usuario_id),
+                                                "accion": accion, "en": en})
+
+    def confirmar_alerta_ia(self, alerta_id: int, usuario_id: int, en: str) -> None:
+        self.bd.ejecutar("UPDATE alertas_ia SET recibida_por = ?, recibida_en = ? WHERE id = ?",
+                         (int(usuario_id), en, int(alerta_id)))
+
+    def accesos_alerta_ia(self, alerta_id: int) -> list[dict]:
+        return self.bd.consultar(
+            "SELECT a.usuario_id, u.nombre, a.accion, a.en FROM alertas_ia_accesos a "
+            "JOIN usuarios u ON u.id = a.usuario_id WHERE a.alerta_id = ? ORDER BY a.id", (int(alerta_id),))
+
+    def marcar_alertas_escaladas(self, colegio_id: int, desde: str, ahora: str) -> int:
+        """Marca como escaladas las alertas sin confirmar creadas antes de ``desde``. Devuelve cuántas cambió."""
+        filas = self.bd.consultar(
+            "SELECT id FROM alertas_ia WHERE colegio_id = ? AND recibida_en IS NULL AND escalada_en IS NULL "
+            "AND creada_en < ?", (int(colegio_id), desde))
+        for fila in filas:
+            self.bd.ejecutar("UPDATE alertas_ia SET escalada_en = ? WHERE id = ?", (ahora, int(fila["id"])))
+        return len(filas)
+
     # --- Reloj del servidor ---------------------------------------------------------------------------
     CLAVE_HORA_VISTA = "ultima_hora_utc"
     FORMATO_HORA_VISTA = "%Y-%m-%d %H:%M:%S"
@@ -312,7 +398,7 @@ class GestorServidor:
         if not tiene_colegios:
             conexion.cerrar()
             raise ErrorConexion(f"La base '{c.base_datos}' es de una versión anterior (sin colegios): vuelve a "
-                                "importar database/tutor_educa_mysql.sql o aplica database/migracion_colegios.sql.")
+                                "crearla con database/tutor_educa_produccion.sql (instalación nueva).")
         return ServidorRemoto(conexion, "MySQL", es_demo=False)
 
     def _abrir_demo(self) -> ServidorRemoto:

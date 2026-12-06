@@ -195,8 +195,12 @@ class ServidorHTTP:
     def estudiantes_dados_de_baja(self) -> list[dict]:
         return self._gestionar("GET", "/docente/estudiantes/bajas")
 
-    def chat_ia(self, sistema: str, mensajes: list[dict]) -> str:
-        datos = self._pedir("POST", "/ia/chat", {"sistema": sistema, "mensajes": mensajes}, tiempo=50)
+    def chat_ia(self, sistema: str, mensajes: list[dict], contexto: dict | None = None) -> str:
+        cuerpo = {"sistema": sistema, "mensajes": mensajes}
+        for clave in ("curso", "asignatura", "tema"):            # el servidor arma el prompt del tutor con esto
+            if contexto and contexto.get(clave):
+                cuerpo[clave] = str(contexto[clave])[:60]
+        datos = self._pedir("POST", "/ia/chat", cuerpo, tiempo=50)
         return datos["texto"]
 
     # --- HTTP ------------------------------------------------------------------------------------------

@@ -64,6 +64,7 @@ async function guion() {
   await esperar(() => p.q("tr[data-persona]"), "lista de personas");
   verificar(p.q("header.cabecera"), "cabecera del panel");
   verificar(!p.boton("Colegios"), "el admin no ve la sección Colegios");
+  verificar(!p.boton("Opiniones"), "el admin de un colegio no ve las opiniones");
   verificar(!p.q("#colegio-activo"), "el admin no elige colegio");
   const total = p.qa("tr[data-persona]").length;
   verificar(total >= 5, `hay personas del colegio (${total})`);
@@ -166,7 +167,7 @@ async function guion() {
   p.clic(p.boton("Cancelar", p.modal()));
   p.clic(p.q("[data-accion=quitar-evento]", p.fila("Día del alumno")));
   p.clic(p.boton("Quitar", p.modal()));
-  await esperar(() => !p.fila("Día del alumno"), "el evento se quitó");
+  await esperar(() => !p.fila("Día del alumno") && p.q("#eventos-anio"), "el evento se quitó y la página terminó de cargar");
   p.escribir("#eventos-anio", "2028");
   await esperar(() => /2028/.test(p.q("#cargar-feriados").textContent), "año 2028");
   p.clic(p.q("#cargar-feriados"));
@@ -238,6 +239,34 @@ async function guion() {
   await ingresar(p, correoSuper, clave);
   await esperar(() => p.q("#colegio-activo"), "selector de colegio");
   verificar(p.boton("Colegios", p.q("nav.menu")), "ve la sección Colegios");
+  console.log("· superadmin: opiniones de la mini encuesta (pública) con texto malicioso");
+  const enviarOpinion = (cuerpo) => fetch(`${base}/opiniones`, { method: "POST", headers: { "content-type": "application/json" },
+                                                              body: JSON.stringify(cuerpo) });
+  verificar((await enviarOpinion({ codigo: "e2e00000000000a1", perfil: "docente", facil: 4, util: 5,
+    gusto: "<b>negrita</b><img src=x onerror=alert(1)>", cambiar: "=HYPERLINK(\"http://x\")", quien: "Ana, Escuela" })).status === 201, "una persona sin cuenta envía una opinión");
+  verificar((await enviarOpinion({ codigo: "e2e00000000000a2", perfil: "apoderado", facil: 2, gusto: "Más simple" })).status === 201, "otra opinión");
+  p.clic(p.boton("Opiniones", p.q("nav.menu")));
+  await esperar(() => p.qa("tr[data-opinion]").length === 2, "dos opiniones en la tabla");
+  verificar(/2 opiniones recibidas/.test(p.texto("#resumen-opiniones")), "el resumen cuenta las opiniones");
+  verificar(/3,0 de 5/.test(p.texto("#resumen-opiniones")), "promedio de facilidad (4 y 2)");
+  verificar(!p.q("tr[data-opinion] b") && !p.q("tr[data-opinion] img"), "el texto de las personas nunca se interpreta como HTML");
+  verificar(p.texto("tr[data-opinion]").length > 0 && /negrita/.test(p.texto("main")), "el texto malicioso se ve como texto");
+  p.clic(p.q("[data-accion=borrar-opinion]", p.qa("tr[data-opinion]")[0]));
+  p.clic(p.boton("Borrar", p.modal()));
+  await esperar(() => p.qa("tr[data-opinion]").length === 1, "se borró una opinión");
+
+  console.log("· superadmin: alertas del tutor de IA (contactos, bandeja restringida e interruptor)");
+  p.clic(p.boton("Alertas", p.q("nav.menu")));
+  await esperar(() => p.q("#contactos-alerta"), "tarjeta de contactos");
+  verificar(p.q("#contacto-principal") && p.q("#contacto-respaldo"), "dos selectores de contacto");
+  verificar(/Falta designar/.test(p.texto("#contactos-alerta")), "avisa que faltan los contactos");
+  verificar(p.q("#alertas-restringidas"), "la superadmin no puede leer los extractos de las alertas");
+  await esperar(() => p.q("#interruptor-ia"), "interruptor de la IA");
+  p.clic(p.q("#interruptor-ia"));
+  await esperar(() => /Encender el tutor/.test(p.texto("#interruptor-ia")), "la IA queda apagada");
+  p.clic(p.q("#interruptor-ia"));
+  await esperar(() => /Apagar el tutor/.test(p.texto("#interruptor-ia")), "la IA vuelve a encenderse");
+
   console.log("· superadmin: errores de todos los colegios");
   p.clic(p.boton("Errores", p.q("nav.menu")));
   await esperar(() => p.q("#errores-colegio"), "errores con selector de colegio");

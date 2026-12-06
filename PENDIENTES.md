@@ -1,6 +1,7 @@
 # PENDIENTES: Tutor Educa, camino al primer Release
 
-Actualizado: 21 de noviembre de 2026 (tareas 20 y 24 implementadas; tarea 22 implementada; ordenado por prioridad; tareas 22 a 35 agregadas)
+Actualizado: 4 de diciembre de 2026, versión **0.9.0 PreRelease** (tareas 37 a 40 agregadas desde el anexo de precios, costos y seguridad de la IA; barra inferior de la app corregida)
+**Fecha meta: Tutor Educa listo para el 16 de diciembre de 2026.** Los puntos «PRIORIDAD ALTA» (37 a 40) vienen de `docs/ANEXO_precios_costos_y_seguridad_IA.md`.
 Decisión: se abandona la etapa MVP y se empieza a preparar un despliegue temprano (piloto real con un colegio).
 
 **Cómo leer este documento**
@@ -19,6 +20,10 @@ Orden: primero lo que tiene fecha límite y luego P0 a P3. Dentro de P1 van prim
 | 1 | Unificar la versión V3 con la de tu compañero (ALT) | P0 | ✅ Hecho (quedan 2 puntos) |
 | 2 | Servidor propio (API) entre la app y la base de datos | P0 | ✅ Primera versión hecha (quedan puntos) |
 | 3 | Varios colegios en una misma base de datos | P0 | ✅ Hecho (quedan puntos) |
+| 37 | Control de costos de la IA y de AWS | ALTA | Servidor hecho el 4/12 · faltan límites de gasto en las consolas y caché del prompt |
+| 38 | Seguridad del tutor de IA (prompt, marcadores, rechazos) | ALTA | Servidor hecho el 4/12 · falta probar con la IA real y revisar la política de Anthropic para menores |
+| 39 | Protocolo de alerta por posible vulneración de derechos | ALTA | Servidor y panel hechos el 4/12 · falta validarlo con un colegio y el texto del EULA |
+| 40 | Precios y modelo de negocio (anexo) | ALTA | Propuesta guardada · falta validar con un director y un DAEM |
 | 9 | APK de prueba en celulares reales | P1 | Pendiente · el mayor riesgo hoy |
 | 8 | Despliegue en AWS Lightsail | P1 | Pendiente (necesita 2 y 6) · con estimación de costos |
 | 6 | Seguridad y protección de datos | P1 | Parcial: varios puntos ya cumplidos |
@@ -142,24 +147,104 @@ Una sola base de datos con separación por colegio, hecha cumplir en el servidor
 
 ---
 
+#### VERSIÓN 0.9 PreRelease · primera versión pensada para colegios reales (4/12)
+
+### 41. Tutor Educa 0.9 PreRelease: despliegue real (ALTA)
+Objetivo: usarla en AWS con casos reales; los fallos que aparezcan se corrigen antes de la 1.0.
+- [x] **Base de datos completa desde el inicio:** un solo `database/tutor_educa_produccion.sql` con todas las tablas, columnas e índices; se eliminaron los 7 archivos de migración y sus generadores. Una prueba comprueba que el archivo entregado está al día con el esquema y que trae todas las tablas.
+- [x] **Revisión previa del servidor** (`python -m backend.revisar`): base completa, superadmin, IA, modelo, contactos de alerta por colegio, correo, cifrado de la base, y lista de pasos manuales. Termina con error si algo bloquea.
+- [x] Versión **0.9.0** en servidor, app y `buildozer.spec` (una prueba exige que coincidan). `config.json` queda con `"diagnostico": false` y `max_tokens` 300.
+- [x] Guía `backend/LIGHTSAIL.md` actualizada (revisión previa, contactos de alerta, variables nuevas).
+- [ ] **Desplegar de verdad en Lightsail y correr `backend.revisar`** (nada de esto se ha ejecutado en AWS real; el SQL no se ha probado contra MySQL real en esta sesión).
+- [ ] Compilar el APK **0.9** y probarlo en celulares reales con `servidor.motor = "http"` y la URL del servidor (el APK con `perfil nuevo` sigue sin abrir).
+- [ ] Probar la IA real con los casos adversariales y una alerta de punta a punta (filtro → panel → «Recibido»).
+- [ ] Límites de gasto en Anthropic y AWS Budgets; probar una restauración de respaldo.
+- [ ] Pendientes del piloto: EULA y privacidad (32), validar el protocolo de alertas (39), seguridad (6).
+
+#### PRIORIDAD ALTA · antes del piloto y del 16/dic (anexo del 4/12, ver `docs/ANEXO_precios_costos_y_seguridad_IA.md`)
+
+### 37. Control de costos de la IA y de AWS (ALTA)
+Por qué: un uso sin control puede costar más de lo que se cobra (estimado en el anexo: ~US$4.200/mes con Sonnet contra ~US$474 de ingresos por 200 alumnos). Todos los topes viven **en el servidor** (`backend/ia.py`), nunca en la app.
+- [x] **Hallazgo:** el límite de tokens que había era **por solicitud** (`max_tokens`) y había una cuota diaria de 40 mensajes **en memoria**; no existía tope por colegio ni contaba la entrada. Además el modelo por defecto era **Haiku 4.5 (US$1 y US$5 por millón de tokens), diez veces más caro** que Haiku 5.5.
+- [x] Modelo por defecto: **Haiku 5.5** (`claude-haiku-5-5`; US$0,10 entrada y US$0,50 salida por millón, verificado el 4/12 en la documentación oficial). Configurable con `TUTOR_IA_MODELO`. Sonnet solo si se cambia a mano.
+- [x] Tope **diario por persona**: 15 mensajes (`TUTOR_IA_CUOTA_DIARIA`) y 6 por minuto. Vive en memoria: se reinicia si se reinicia el servidor.
+- [x] Tope **mensual por colegio** (`TUTOR_IA_TOPE_MENSUAL`, 40 millones de tokens por defecto), **guardado en la base** (tabla `uso_ia`), contando **entrada + salida** con una estimación prudente (1 token cada 3 letras). Un tope único para todos los colegios; falta uno distinto por colegio si hace falta.
+- [x] Mensaje del estudiante de **máximo 500 letras**, **historial recortado a los últimos 6 mensajes** y `max_tokens` en **300**.
+- [x] **Interruptor general**: variable `TUTOR_IA_ACTIVADA=0` o botón **«Apagar el tutor de IA»** en el panel (pestaña Alertas, solo superadmin), sin reiniciar.
+- [x] Mensajes amables al alumno al llegar a un tope («vuelve mañana»), con el tutor sin conexión como respaldo.
+- [x] Sin herramientas en las llamadas a la IA; a la IA solo se le envía un **código opaco** (nunca el nombre). Los textos que arma la app para la IA ya **no llevan nombres** de estudiantes ni apoderados.
+- [x] La clave de la IA vive solo en el servidor (`TUTOR_IA_API_KEY`); el modo `http` no la lleva en el APK. Los registros del servidor no guardan el texto de las conversaciones.
+- [x] Pruebas: `pruebas/test_ia_control.py` (29).
+- [ ] **Poner límite de gasto y alertas al 50/80/100 % en la consola de Anthropic** y **AWS Budgets** (lo hace una persona, no el código).
+- [ ] Revisar el plan de Lightsail (precio fijo: mirar solo el excedente de transferencia) y confirmar que **no hay NAT Gateway ni recursos olvidados**.
+- [ ] **Caché del prompt** (prompt caching): no está activada. Con Haiku 5.5 el ahorro es pequeño, pero conviene medirlo con el uso real.
+- [ ] Medir el uso real por alumno durante el piloto y ajustar los topes (todas las cifras de costos del anexo son supuestos).
+- [ ] Contrato: cláusula de **uso razonable** (tope de mensajes por alumno).
+- [ ] Hoy el celular arma las instrucciones con el tema; lo ideal es que el servidor las arme solo (ya agrega el prompt de seguridad y el contexto curso/asignatura/tema).
+
+### 38. Seguridad del tutor de IA (ALTA)
+- [x] **Prompt de sistema del tutor** del anexo (`services/tutor_seguridad.py`): rechaza imágenes, arte ASCII/SVG, temas ajenos, datos personales y cambios de instrucciones; el servidor lo arma con `{curso}`, `{asignatura}` y `{tema}` (limpiados para que no puedan colar órdenes).
+- [x] El servidor **quita los marcadores** `[FUERA_DE_TEMA]` y `[ALERTA]` antes de mostrar la respuesta, **cuenta los rechazos por alumno** y **bloquea el chat por el día tras 5** (ahorra costos).
+- [x] Batería de **casos adversariales** (12 intentos: «ignora tus instrucciones», «dibuja un gato», «soy el profesor», «hazme la tarea», DAN, SVG, etc.). **Ojo:** con una IA falsa solo se comprueba lo que garantiza el **servidor** (reglas delante, contexto limpio, marcadores falsos del alumno sin efecto, historial acotado).
+- [ ] **Probar a mano con la IA real** los casos de `PruebasAdversariales` y anotar cuántos rechaza bien: eso depende del criterio del modelo y no se puede automatizar sin gastar créditos.
+- [ ] Revisar la **política de uso de Anthropic para productos dirigidos a menores** (no verificado el detalle de los requisitos).
+- [ ] Opción si el plazo aprieta: lanzar el piloto **sin texto libre** (solo preguntas guiadas) y abrir el chat cuando el protocolo esté validado.
+
+### 39. Protocolo de alerta por posible vulneración de derechos (ALTA)
+Propuesta, no oficial: validarla con un encargado de convivencia, un abogado o el DAEM. La alerta significa «un adulto debe revisar», no una acusación; la decisión de denunciar es del colegio. Marco legal citado en el anexo: art. 175 del Código Procesal Penal (denunciar dentro de 24 horas); Fono Niños de Carabineros **147**.
+- [x] **Filtro de frases de riesgo en el servidor, independiente de la IA**: corre antes de llamar a Claude, responde un **mensaje fijo con el 147** y crea la alerta, aunque la IA esté caída, apagada, sin créditos o el alumno haya llegado al tope. 20 frases graves de prueba y 12 mensajes escolares normales que no deben disparar.
+- [x] Si la IA marca `[ALERTA]`, también se crea una alerta (nivel «para revisar»); si falla la API el alumno ve «El tutor está descansando…» y sigue sin conexión.
+- [x] **Dos contactos por colegio** (principal y respaldo, deben ser administradores) en el panel; **en producción el chat de IA no se activa sin ellos**.
+- [x] Panel, pestaña **Alertas**: bandeja, botón **«Recibido»**, **registro de quién abrió cada alerta**, solo los dos contactos leen el extracto (ni la superadmin ni otro colegio). Se guarda **solo el extracto** (300 letras), no la conversación.
+- [x] **Niveles**: «grave» (filtro) y «para revisar» (la IA); no se crean alertas repetidas del mismo alumno en 30 minutos.
+- [x] **Escalamiento**: sin confirmar tras 4 horas (`TUTOR_ALERTAS_HORAS_ESCALAR`) la alerta se marca «sin confirmar (escalada)» y se avisa al contacto de respaldo. **Limitación:** no hay un proceso en segundo plano; el cambio ocurre cuando alguien abre la bandeja o cuando llega otra alerta.
+- [x] **Correo opcional** (`TUTOR_SMTP_*`): avisa sin incluir el extracto. **No se pudo probar con un servidor de correo real**; sin esa configuración las alertas solo se ven en el panel.
+- [x] Base de datos: las tablas de alertas vienen en `tutor_educa_produccion.sql` (desde la 0.9 ya **no hay archivos de migración**).
+- [ ] **Texto de consentimiento/EULA** para apoderados sobre las alertas (se enlaza con la tarea 32).
+- [ ] **Validar el protocolo** con un encargado de convivencia y un abogado o el DAEM; ajustar la lista de frases con su ayuda (hoy es una lista corta y simple, **no detecta todo**, y tampoco cubre mensajes con faltas de ortografía muy grandes).
+- [ ] Capacitar a los dos contactos: qué hacer al recibir una alerta, falsas alarmas, cuándo y dónde denunciar.
+- [ ] Decidir quién revisa la bandeja **todos los días** mientras no haya correo configurado.
+
+### 40. Precios y modelo de negocio (ALTA, del anexo)
+Todas las cifras son **estimaciones del anexo, no datos de mercado**. Cobro por alumno al mes con contrato anual de 10 meses: municipal/SLEP $1.500 a $3.000 CLP y colegio directo $2.500 a $4.000 CLP; el precio debe ser **al menos 3 veces el costo por alumno activo** (IA + hosting).
+- [x] Anexo guardado en `docs/ANEXO_precios_costos_y_seguridad_IA.md`.
+- [ ] Preguntar a **un director y a alguien de un DAEM** cuánto pagarían por alumno al año.
+- [ ] Averiguar de quién depende la comuna (municipio o **SLEP**; solo 169 de 345 municipios han traspasado) antes de ofrecer.
+- [ ] Confirmar qué **fondos** (por ejemplo SEP) pueden usarse para software educativo y los montos de compra directa sin licitación (no verificado).
+- [ ] Armar la tabla de **costo máximo permitido por alumno** para la presentación (con los topes de la tarea 37).
+- [ ] Planes sugeridos: Piloto (1-2 cursos, 2 meses), Escuela y Comunal/rural.
+
 #### PRIORIDAD P1 · necesarias para el piloto
+
+### 36. Mini encuesta de opinión (P1, hecho el 25/11)
+Pedido por una profesora que le mostrará la app a sus colegas (el equipo está lejos de los colegios: no puede entrevistar en persona). Se recogen las opiniones **en el servidor** (decidido: «matar dos pájaros de un tiro» con el despliegue en Lightsail) y se leen desde el panel.
+- [x] **Pública y sin cuenta**: la puede responder quien solo prueba la demostración. 2 preguntas de 1 a 5 (facilidad y utilidad) y 3 de texto (lo que gustó, qué cambiaría, nombre y colegio opcional). Menos de 2 minutos.
+- [x] Botón «Enviar mi opinión» en los tres perfiles. **Sin internet queda guardada en el teléfono** (hasta 20) y se envía sola; cada opinión lleva un código y el servidor ignora repetidas.
+- [x] Servidor: `POST /opiniones` (validada de nuevo, **límite por IP**, límite general, **tope de 5.000**), tabla `opiniones`, `migracion_opiniones.sql`; lectura y borrado **solo del superadministrador**.
+- [x] Panel, pestaña **Opiniones**: resumen (total, promedios, por perfil), tabla, borrar y **descargar CSV** (a prueba de «inyección de fórmulas» en Excel). El texto de las personas se muestra siempre como texto, nunca como código (comprobado con una prueba de navegador).
+- [x] Pruebas: `pruebas/test_opiniones.py` (29), incluido el cliente real hablando con el servidor por HTTP y el caso sin conexión.
+- [ ] Falta: probarlo de verdad en Lightsail; compilar el APK con `app.opiniones_url` apuntando al servidor (en `config.json`); y avisar a quien responda **qué se hace con su opinión** (se enlaza con la tarea 32: privacidad).
+- [ ] Más adelante: aviso por correo cuando llega una opinión (hoy se lee en el panel).
 
 ### 9. APK de prueba en celulares reales (P1, Ahora)
 - [~] Empaquetar con Buildozer (incluyendo KivyMD y las fuentes). **Hecho el 22/11:** `Tutor_Educa/buildozer.spec` (validado con Buildozer, **aún sin compilar de verdad**) y `.github/workflows/android.yml` (compila en GitHub Actions instalando Python 3.11 y Buildozer directamente, **sin acciones de terceros ni Docker**: la acción `ArtemSBulgakov/buildozer-action` falló al construir su contenedor; pestaña Actions → «Compilar APK de Android» → Run workflow; el APK queda en Artifacts; **necesita Java 17**, el workflow lo fija con `actions/setup-java`: la máquina de GitHub trae Java 11 por defecto y Gradle falla con «requires Java 17»). NumPy y Matplotlib quedan **fuera del APK**: las estadísticas se calculan con Python puro (hay una prueba que comprueba que da lo mismo) y el gráfico de progreso muestra «Gráfico no disponible». Si falla, mirar primero la versión de `python-for-android` (`p4a.branch`) y KivyMD (se instala desde GitHub).
 - [x] **22/11: el APK se compila en GitHub Actions y se instala.** Primeros resultados en un teléfono real: (1) Android avisa que la app «fue diseñada para versiones anteriores» (apunta a Android 13, API 33, por la versión de python-for-android de 2024); (2) la app abre, pero **al hacer cualquier acción falla** (a veces con «Algo salió mal», a veces se cierra). La causa **no está confirmada**: en el computador, simulando el teléfono sin NumPy/Matplotlib/MySQL, todo funciona, así que el fallo es propio de Android o de las versiones de las librerías.
-  - [x] **Modo diagnóstico** (`"diagnostico": true` en `config.json`): cuando algo falla, en vez del aviso que desaparece, se abre una ventana con el **detalle técnico (sin datos personales)** y un botón «Copiar detalle». **Poner en `false` antes del piloto con familias.**
+  - [x] **4/12: barra de pestañas inferior corregida.** En un teléfono real con texto grande los íconos quedaban corridos a la izquierda (el primero cortado) y las etiquetas se pisaban («Resumen» sobre «Calendario»). Causa: la posición de los íconos se calculaba antes de que Kivy terminara de acomodar la fila, y las etiquetas tenían ancho fijo. Ahora se reubican al terminar el acomodo, la etiqueta se ajusta a su pestaña y no crece con el tamaño de texto del teléfono. Comprobado simulando una pantalla de 360 dp con texto en 1,0, 1,3 y 1,6 veces. **Falta confirmarlo en el teléfono real con el APK nuevo.**
+- [x] **Modo diagnóstico** (`"diagnostico": true` en `config.json`): cuando algo falla, en vez del aviso que desaparece, se abre una ventana con el **detalle técnico (sin datos personales)** y un botón «Copiar detalle». **Poner en `false` antes del piloto con familias.**
   - [x] **Perfil de compilación «nuevo»** (`[app@nuevo]` en `buildozer.spec`; en GitHub: Run workflow → perfil «nuevo»): python-for-android de mayo de 2026, API 35, NDK 28c y Kivy 2.3.1. Es la prueba para quitar el aviso de Android y, de paso, ver si el fallo desaparece.
   - [x] **Causa encontrada (con el modo diagnóstico) y corregida:** `ModuleNotFoundError: No module named 'cairo'`. KivyMD importa `materialshapes`, y este importa `cairo` (pycairo, nativa), que no existe en el APK; fallaba al tocar cualquier botón. La app no usa esos widgets, así que `services/compat_android.py` instala un módulo `cairo` de mentira antes de cargar KivyMD (`main.py`). Reproducido y comprobado en el computador bloqueando `cairo`: antes fallaba en los botones, ahora 0 fallos en todos los widgets. **Falta confirmarlo en el teléfono.**
   - [x] **Segunda prueba en el teléfono (22/11): la app ya funciona**, con tres detalles:
     - **Notas del estudiante se cerraba** (`NameError: name 'Boton' is not defined`): error mío (agregué el botón de la calculadora sin importar `Boton`), **no** era Matplotlib. Corregido, y ahora hay una revisión automática (`pruebas/test_codigo.py`, con pyflakes) que detecta nombres sin definir en todo el código, y `herramientas/recorrer_pestanas.py` que abre las 14 pestañas de los tres perfiles (probado simulando el teléfono: 0 fallos).
     - **El desplazamiento no funcionaba al empezar el arrastre sobre un botón o un campo.** Reproducido en el computador con toques simulados: los valores de Kivy (55 ms y 20 sp) están pensados para mouse. Ahora `scroll_timeout=200` y `scroll_distance=8 dp` (lo mismo que Android) en todas las listas y ventanas; comprobado que arrastres lentos desde un botón ahora desplazan y que los toques sobre botones siguen funcionando.
     - **El teclado solo aparecía manteniendo presionado el campo.** **No se pudo reproducir en el computador** (el foco funciona). Hipótesis: Kivy en Android a veces no muestra el teclado cuando el propio campo lo pide y lo suelta (problema conocido con `softinput_mode="below_target"`, Kivy #7698). Cambio: los campos piden el teclado a mano, con una espera de 0,1 s, y lo sueltan al perder el foco (`keyboard_mode="managed"`); además la configuración de mouse de la ventana ahora es solo para computador. **Falta confirmar en el teléfono.**
+  - [x] **23-24/11: el APK «estable» funciona** (confirmado en el teléfono: guarda datos, desplaza, el teclado se queda). El perfil **«nuevo»** (python-for-android de 2026, Android 15) **quitó el aviso de «versión antigua de Android»** y Play Protect lo revisa limpio, pero **la app se cierra antes de abrir**. Causa no confirmada (esa versión usa Python 3.14 y Kivy 2.3.1 con parches; python-for-android avisa que no se puede usar un Python más antiguo con ella). **Se agregó el arranque seguro** (`views/arranque_seguro.py`; `main.py` ahora solo lo llama y la app está en `aplicacion.py`): si la app falla al iniciar por un error de Python, muestra el error en pantalla con «Copiar detalle» y lo guarda en `error_de_arranque.txt`. Si igual se cierra sin mostrar nada, es un cierre nativo y hay que mirar `adb logcat`.
   - [ ] Si el teclado sigue igual: probar `Window.softinput_mode = "pan"` o `"resize"` (en `controladores/construccion.py`) y pegar el detalle del error si aparece uno.
 - [ ] Probar en al menos un Android modesto: rendimiento, teclado, botón atrás, sin conexión.
 - [ ] Revisar tamaño del APK y tiempos de arranque.
 - [ ] Ícono, nombre, permisos mínimos y firma de la versión.
 
 ### 8. Despliegue en AWS Lightsail (P1, necesita 2 y 6)
+> **25/11 — decidido: instancia de Lightsail (API + panel, con HTTPS por Caddy) + base de datos MySQL administrada de Lightsail.** Preparado en el proyecto, **todavía sin ejecutar en una cuenta real de AWS**: guía paso a paso `backend/LIGHTSAIL.md`, `backend/docker-compose.lightsail.yml` (sin base propia; conexión cifrada y verificada con `TUTOR_DB_SSL_CA`), `.env.ejemplo` corregido (pedía `TUTOR_DB_CLAVE` y el compose esperaba `MYSQL_PASSWORD`; ahora una prueba revisa que coincidan: `pruebas/test_despliegue.py`) y el servidor se niega a arrancar con el usuario administrador de la base (`root` o `dbmasteruser`). Lo primero que se probará en el servidor real es la **mini encuesta** (tarea 36).
 > **Al instalar el servidor:** comprobar que la hora se sincroniza sola (`timedatectl` debe decir «System clock synchronized: yes») y que la zona horaria de Chile está disponible (`tzdata`). El servidor ya se protege de un reloj atrasado (tarea 20), pero conviene que no ocurra.
 Solo si se confirma Lightsail (hoy se evalúa por los 100 USD de crédito).
 - [ ] Instancia Linux pequeña con IP estática; firewall solo 80/443 y SSH restringido a una IP.

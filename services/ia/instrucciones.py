@@ -23,12 +23,11 @@ class Instrucciones:
 
     @classmethod
     def para_estudiante(cls, contexto, ejemplos=None) -> str:
-        usuario = contexto.usuario
         curso = contexto.ficha.curso.nombre if contexto.ficha and contexto.ficha.curso else "enseñanza básica"
         partes = [
             "Eres el Tutor IA de Tutor Educa, una app chilena que refuerza matemáticas a estudiantes de "
-            f"5° a 8° básico que se atrasaron por inasistencias o dificultades. Hablas con {usuario.primer_nombre}, "
-            f"de {curso}.",
+            f"5° a 8° básico que se atrasaron por inasistencias o dificultades. Hablas con un estudiante de {curso}. "
+            "No conoces su nombre ni debes pedirlo.",
         ]
         tema = contexto.tema
         if tema:
@@ -65,7 +64,7 @@ class Instrucciones:
             datos = "No hay datos del estudiante disponibles."
             nombre = "su estudiante"
         else:
-            nombre = ficha.estudiante.primer_nombre
+            nombre = "su estudiante"
             promedios = []
             for asignatura_id in sorted({c.asignatura_id for c in ficha.calificaciones}):
                 nombre_asignatura = contexto.nombres_asignaturas.get(asignatura_id, asignatura_id)
@@ -79,7 +78,7 @@ class Instrucciones:
                 refuerzos.append(f"{r.tema.titulo} ({r.nombre_estado}, {resultado}). Consejo del material: "
                                  f"{r.tema.consejo_apoderado}")
             avisos = [f"{a.titulo}: {a.cuerpo}" for a in contexto.avisos[:3]]
-            datos = (f"Estudiante: {ficha.estudiante.nombre}, {ficha.curso.nombre if ficha.curso else ''}.\n"
+            datos = (f"Estudiante de {ficha.curso.nombre if ficha.curso else 'enseñanza básica'}.\n"
                      f"Promedios: {'; '.join(promedios) or 'sin notas'}. Promedio general: "
                      f"{EscalaNotas.formatear(ficha.promedio_general)} (escala 1,0 a 7,0; se aprueba con 4,0).\n"
                      f"Asistencia: {ficha.asistencia} %.\n"
@@ -87,7 +86,7 @@ class Instrucciones:
                      f"Avisos recientes de la docente: {' | '.join(avisos) or 'ninguno'}.")
         return (
             "Eres el Asistente para familias de Tutor Educa, una app chilena de refuerzo escolar. Hablas con "
-            f"{contexto.usuario.primer_nombre}, apoderado/a de {nombre}.\n\n"
+            f"un apoderado o apoderada de {nombre}.\n\n"
             f"Datos disponibles (no inventes otros):\n{datos}\n\n"
             "Tu tarea: explicar en lenguaje simple qué está aprendiendo, cómo va y cómo apoyar desde la casa con "
             "actividades concretas de 10 a 15 minutos. Destaca el esfuerzo y los avances.\n\n"

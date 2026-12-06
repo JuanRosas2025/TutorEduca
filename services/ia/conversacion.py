@@ -73,7 +73,8 @@ class Conversacion:
         ultimo = next((m.texto for m in reversed(self.mensajes) if m.rol == "usuario"), "")
         if self.proveedor is not None:
             try:
-                texto = self.proveedor.responder(self._instrucciones(), self._historial_api())
+                extras = {"contexto": self._contexto_servidor()} if isinstance(self.proveedor, ProveedorServidor) else {}
+                texto = self.proveedor.responder(self._instrucciones(), self._historial_api(), **extras)
                 mensaje = MensajeChat("tutor", texto)
             except ErrorIA as error:
                 texto = self.tutor_local.responder(self.contexto, self.estado_local, ultimo)
@@ -82,6 +83,12 @@ class Conversacion:
             mensaje = MensajeChat("tutor", self.tutor_local.responder(self.contexto, self.estado_local, ultimo))
         self.mensajes.append(mensaje)
         return mensaje
+
+    def _contexto_servidor(self) -> dict:
+        """Curso, asignatura y tema (nunca nombres de personas): con esto el servidor arma el prompt del tutor."""
+        ficha, tema = self.contexto.ficha, self.contexto.tema
+        return {"curso": ficha.curso.nombre if ficha and ficha.curso else "", "asignatura": "Matemática",
+                "tema": tema.titulo if tema else ""}
 
     def _instrucciones(self) -> str:
         if self.contexto.modo == "apoderado":

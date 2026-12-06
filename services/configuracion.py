@@ -34,6 +34,7 @@ class ConfigServidor:
     clave: str = ""
     base_datos: str = "tutor_educa"
     tiempo_espera: int = 3       # segundos antes de rendirse al conectar
+    ssl_ca: str = ""             # ruta del certificado de la autoridad (CA) para conectar a MySQL cifrado (base administrada)
     url: str = ""                # solo motor "http": dirección de la API, por ejemplo https://api.mi-colegio.cl
     tiempo_http: int = 10        # segundos de espera por cada petición a la API
 
@@ -43,7 +44,7 @@ class ConfigIA:
     """Datos del proveedor de inteligencia artificial para el chat."""
 
     proveedor: str = "anthropic"  # "anthropic" | "openai_compatible" | "local"
-    modelo: str = "claude-haiku-4-5-20251001"
+    modelo: str = "claude-haiku-5-5"
     api_key: str = ""
     url_base: str = ""            # solo para "openai_compatible" (Ollama, Groq...)
     max_tokens: int = 700
@@ -57,6 +58,7 @@ class ConfigApp:
     carpeta_datos: str = ""               # vacío = se elige automáticamente
     intervalo_sincronizacion: int = 15    # segundos entre revisiones de conexión
     diagnostico: bool = False             # True: cuando algo falla, muestra el detalle técnico (sin datos personales) para copiarlo
+    opiniones_url: str = ""               # dirección del servidor que recibe la mini encuesta (vacío = la del servidor del colegio)
 
 
 @dataclass

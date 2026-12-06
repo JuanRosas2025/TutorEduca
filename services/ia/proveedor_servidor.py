@@ -20,12 +20,12 @@ class ProveedorServidor(ProveedorIA):
         super().__init__("servidor")
         self.gestor = gestor_servidor
 
-    def responder(self, sistema: str, mensajes: list[dict]) -> str:
+    def responder(self, sistema: str, mensajes: list[dict], contexto: dict | None = None) -> str:
         servidor = self.gestor.servidor
         if servidor is None:
             raise ErrorIA("No hay conexión con el servidor del colegio.")
         try:
-            return servidor.chat_ia(sistema, mensajes)
+            return servidor.chat_ia(sistema, mensajes, contexto)
         except ErrorHTTP as error:
             raise ErrorIA(error.mensaje) from error
         except ErrorConexion as error:

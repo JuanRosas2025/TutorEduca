@@ -58,6 +58,8 @@ El chat se activa cuando hay internet. Hay dos modos:
 
 Las instrucciones que convierten a la IA en docente están en `services/ia/instrucciones.py`: primero explicar la duda, luego un ejemplo resuelto paso a paso y después una pequeña prueba, una pregunta a la vez. También se le entrega la materia oficial del tema para que no enseñe de otra forma.
 
+**Con el servidor del colegio** (modo `http`), el servidor agrega sus propias reglas y **controla el gasto y la seguridad** (`backend/ia.py`, `services/tutor_seguridad.py`): modelo Haiku 5.5, 15 mensajes por persona al día, tope mensual por colegio, mensajes de hasta 500 letras, historial recortado, interruptor general y bloqueo tras 5 preguntas fuera de tema. Un filtro de frases de riesgo, que **no depende de la IA**, responde con el 147 y crea una **alerta** para dos adultos designados por el colegio (pestaña Alertas del panel). Detalle y estado en `PENDIENTES.md`, tareas 37 a 39.
+
 Si la IA falla (clave incorrecta, sin saldo, sin internet), la conversación no se corta: responde el tutor integrado y aparece una nota con el motivo. También se puede usar otro proveedor compatible con la API de OpenAI (por ejemplo **Ollama** en el mismo PC) con `"proveedor": "openai_compatible"` y `"url_base": "http://localhost:11434/v1"`.
 
 ## Estructura del proyecto (POO por capas)

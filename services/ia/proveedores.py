@@ -110,8 +110,10 @@ class ProveedorAnthropic(ProveedorIA):
         super().__init__(modelo, max_tokens, tiempo_espera)
         self.api_key = api_key
 
-    def responder(self, sistema: str, mensajes: list[dict]) -> str:
+    def responder(self, sistema: str, mensajes: list[dict], usuario_ref: str = "") -> str:
         cuerpo = {"model": self.modelo, "max_tokens": self.max_tokens, "system": sistema, "messages": mensajes}
+        if usuario_ref:
+            cuerpo["metadata"] = {"user_id": usuario_ref}      # código opaco: nunca el nombre de la persona
         datos = self._post_json(self.URL, cuerpo, {"x-api-key": self.api_key,
                                                    "anthropic-version": "2023-06-01"})
         texto = "".join(b.get("text", "") for b in datos.get("content", []) if b.get("type") == "text").strip()

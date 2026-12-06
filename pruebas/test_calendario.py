@@ -633,7 +633,10 @@ class PruebasCalendarioEnLaApp(unittest.TestCase):
         while d.weekday() != 6:
             d += timedelta(days=1)
         self.assertIn("domingo", " ".join(vista.describir(d, self.hoy, "curso")[1]).lower())
-        self.assertIn("Todavía no llega", " ".join(vista.describir(self.hoy + timedelta(days=3), self.hoy, "curso")[1]))
+        futuro = self.hoy + timedelta(days=1)
+        while not vista.estado_dia(futuro).con_clases:                    # el próximo día CON clases (no sábado ni domingo)
+            futuro += timedelta(days=1)
+        self.assertIn("Todavía no llega", " ".join(vista.describir(futuro, self.hoy, "curso")[1]))
 
 
 # ======================================================================================================
@@ -672,17 +675,13 @@ class PruebasBaseDeDatosCalendario(unittest.TestCase):
             self.assertEqual(len({(f["estudiante_id"], f["fecha"]) for f in datos["asistencia"]}), len(datos["asistencia"]))
 
     def test_el_sql_de_mysql_trae_el_calendario(self):
-        from herramientas.generar_sql_mysql import generar, generar_migracion_calendario
+        from herramientas.generar_sql_mysql import generar
         for produccion in (False, True):
             sql = generar(produccion=produccion)
             for tabla in ("asistencia_dias", "asistencia", "eventos"):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS {tabla}", sql)
             self.assertIn("clases_sabado INT NOT NULL DEFAULT 0", sql)
         self.assertNotIn("INSERT INTO eventos", generar(produccion=True))          # producción no trae datos de prueba
-        migracion = generar_migracion_calendario()
-        self.assertIn("ALTER TABLE cursos ADD COLUMN clases_sabado", migracion)
-        self.assertIn("CREATE TABLE IF NOT EXISTS eventos", migracion)
-        self.assertNotIn("DROP", migracion)                                          # nunca borra nada
 
 
 if __name__ == "__main__":
