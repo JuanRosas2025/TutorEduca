@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend import VERSION
 from backend.ajustes import Ajustes
-from backend.alertas import Alertas
+from backend.alertas import Alertas, registrar_consentimiento
 from backend.cuentas import MENSAJE_CODIGO, Cuentas, ErrorAlta
 from backend.ia import ErrorUsoIA, ServicioIAServidor
 from backend.panel import montar_panel
@@ -176,6 +176,11 @@ class ContactosIn(Estricto):
     colegio_id: int | None = None
     principal_id: int
     respaldo_id: int
+
+
+class ConsentimientoIn(Estricto):
+    uso: bool
+    ia: bool
 
 
 class InterruptorIn(Estricto):
@@ -450,6 +455,12 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
             raise _error(503, "El servidor no puede conectarse a la base de datos.")
         auditoria.info("alertas ok actor=%s accion=%s", actor.id, accion)
         return resultado
+
+    @app.put("/admin/consentimientos/{estudiante_id}")
+    def admin_consentimiento(estudiante_id: int, datos: ConsentimientoIn, actor: Usuario = Depends(administrador)):
+        """Registra lo que firmó el apoderado: uso de la app y chat de IA, con versión, fecha y quién lo registró."""
+        return gestionar_alertas(actor, "consentimiento.fijar", lambda _a: registrar_consentimiento(
+            servidor(), actor, estudiante_id, datos.uso, datos.ia))
 
     @app.get("/admin/alertas/contactos")
     def alertas_contactos(colegio_id: int | None = None, actor: Usuario = Depends(administrador)):

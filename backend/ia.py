@@ -88,6 +88,10 @@ class ServicioIAServidor:
         # 2) Interruptor, contactos y topes (todo en el servidor).
         if not self.ajustes.ia_activada or (repo is not None and repo.ia_apagada()):
             raise ErrorUsoIA(seg.MENSAJE_PAUSA, 503)
+        if repo is not None and usuario.rol == Rol.ESTUDIANTE and self.ajustes.exigir_consentimiento_ia:
+            permiso = repo.consentimiento(usuario.id)
+            if not permiso or not int(permiso["ia"]):
+                raise ErrorUsoIA(seg.MENSAJE_SIN_CONSENTIMIENTO, 403)
         if repo is not None and self.ajustes.exigir_contactos_ia and not self._tiene_contactos(repo, usuario):
             raise ErrorUsoIA(seg.MENSAJE_SIN_CONTACTOS, 403)
         clave = str(usuario.id)
@@ -138,8 +142,30 @@ class ServicioIAServidor:
         return base + "\n\nMaterial de apoyo de la app:\n" + sistema
 
     def _recortar(self, mensajes: list[dict]) -> list[dict]:
-        """Solo los últimos mensajes (empezando por uno del estudiante): el historial completo cuesta plata."""
-        historial = [{"role": m["role"], "content": m["content"]} for m in mensajes[-self.ajustes.ia_mensajes_historial:]]
+        """Solo los últimos mensajes (empezando por uno del estudiante): el historial completo cuesta plata.
+
+        Los mensajes anteriores que activaron el filtro de riesgo (y la respuesta fija que recibieron) NUNCA se reenvían
+        a la IA: la app los guarda en su historial, pero son lo más sensible que puede escribir un estudiante."""
+        limpios: list[dict] = []
+        saltar_respuesta = False
+        for m in mensajes[:-1]:
+            if saltar_respuesta and m["role"] == "assistant":
+                saltar_respuesta = False
+                continue
+            saltar_respuesta = False
+            if m["role"] == "user" and seg.detectar_riesgo(m["content"]):
+                saltar_respuesta = True
+                continue
+            limpios.append(m)
+        limpios.append(mensajes[-1])
+        # La API exige que los roles se alternen: se unen los mensajes seguidos del mismo rol.
+        unidos: list[dict] = []
+        for m in limpios:
+            if unidos and unidos[-1]["role"] == m["role"]:
+                unidos[-1] = {"role": m["role"], "content": unidos[-1]["content"] + "\n\n" + m["content"]}
+            else:
+                unidos.append({"role": m["role"], "content": m["content"]})
+        historial = unidos[-self.ajustes.ia_mensajes_historial:]
         while historial and historial[0]["role"] != "user":
             historial.pop(0)
         return historial

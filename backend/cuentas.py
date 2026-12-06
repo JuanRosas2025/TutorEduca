@@ -240,7 +240,9 @@ class Cuentas:
             parametros += [patron, patron]
         filas = self.bd.consultar(
             "SELECT u.id, u.correo, u.nombre, u.rol, u.activo, u.colegio_id, u.creado_en, u.clave_hash, "
-            "e.curso_id, e.apoderado_id FROM usuarios u LEFT JOIN estudiantes e ON e.usuario_id = u.id "
+            "e.curso_id, e.apoderado_id, k.uso AS permiso_uso, k.ia AS permiso_ia, k.version AS permiso_version, "
+            "k.registrado_en AS permiso_en FROM usuarios u LEFT JOIN estudiantes e ON e.usuario_id = u.id "
+            "LEFT JOIN consentimientos k ON k.estudiante_id = u.id "
             f"WHERE {' AND '.join(condiciones)} ORDER BY u.rol, u.nombre LIMIT {max(1, min(int(limite), 1000))}",
             parametros)
         resultado = []
@@ -249,6 +251,9 @@ class Cuentas:
             if fila["rol"] == Rol.ESTUDIANTE:
                 dato["curso_id"] = int(fila["curso_id"]) if fila["curso_id"] is not None else None
                 dato["apoderado_id"] = int(fila["apoderado_id"]) if fila["apoderado_id"] is not None else None
+                dato["consentimiento"] = None if fila.get("permiso_version") is None else {
+                    "uso": bool(int(fila["permiso_uso"])), "ia": bool(int(fila["permiso_ia"])),
+                    "version": fila["permiso_version"], "registrado_en": str(fila["permiso_en"])}
             resultado.append(dato)
         return resultado
 

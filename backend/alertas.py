@@ -104,3 +104,22 @@ class Alertas:
             self.repo.confirmar_alerta_ia(alerta_id, actor.id, ahora)
             self.repo.registrar_acceso_alerta(alerta_id, actor.id, "recibido", ahora)
         return {"ok": True}
+
+
+def registrar_consentimiento(repo, actor: Usuario, estudiante_id: int, uso: bool, ia: bool) -> dict:
+    """El administrador del colegio registra lo que el apoderado firmó (en papel durante el piloto).
+    Sin la casilla «uso» no se puede marcar «ia»: el chat es una parte de la app."""
+    from services.tutor_seguridad import VERSION_DOCUMENTOS
+    if actor.rol not in Rol.ADMINISTRATIVOS:
+        raise ErrorPermiso("Solo un administrador puede registrar consentimientos.")
+    fila = repo.usuario_por_id(int(estudiante_id))
+    if fila is None or fila["rol"] != Rol.ESTUDIANTE:
+        raise ErrorDatos("Esa cuenta no es de un estudiante.")
+    if actor.rol != Rol.SUPERADMIN and (fila.get("colegio_id") is None or int(fila["colegio_id"]) != int(actor.colegio_id)):
+        raise ErrorPermiso("Solo puedes registrar consentimientos de tu colegio.")
+    if ia and not uso:
+        raise ErrorDatos("Para autorizar el chat de IA, el apoderado debe autorizar también el uso de la app.")
+    ahora = calendario.ahora_chile(repo.ahora_utc()).strftime(FORMATO_FECHA)
+    repo.fijar_consentimiento(int(estudiante_id), uso, ia, VERSION_DOCUMENTOS, actor.id, ahora)
+    return {"estudiante_id": int(estudiante_id), "uso": bool(uso), "ia": bool(ia), "version": VERSION_DOCUMENTOS,
+            "registrado_en": ahora}

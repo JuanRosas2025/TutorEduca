@@ -46,6 +46,7 @@ class Ajustes:
     ia_largo_mensaje: int = 500                  # caracteres máximos de lo que escribe el estudiante
     ia_mensajes_historial: int = 6               # cuántos mensajes del historial se reenvían a la IA
     ia_rechazos_por_dia: int = 5                 # preguntas fuera de tema tras las cuales se bloquea el chat por el día
+    ia_exigir_consentimiento: bool | None = None  # None = solo en producción (el apoderado debe autorizar el chat)
     ia_exigir_contactos: bool | None = None      # None = solo en producción (el colegio debe tener 2 contactos de alerta)
     ia_horas_escalar: int = 4                    # horas sin confirmar una alerta antes de escalarla al contacto de respaldo
     smtp_servidor: str = ""                      # correo de alertas (opcional): sin esto las alertas solo van al panel
@@ -65,6 +66,10 @@ class Ajustes:
     @property
     def es_produccion(self) -> bool:
         return self.entorno == "produccion"
+
+    @property
+    def exigir_consentimiento_ia(self) -> bool:
+        return self.es_produccion if self.ia_exigir_consentimiento is None else self.ia_exigir_consentimiento
 
     @property
     def exigir_contactos_ia(self) -> bool:
@@ -98,6 +103,8 @@ class Ajustes:
             ia_largo_mensaje=_entero(env, "TUTOR_IA_LARGO_MENSAJE", 500),
             ia_mensajes_historial=_entero(env, "TUTOR_IA_MENSAJES_HISTORIAL", 6),
             ia_rechazos_por_dia=_entero(env, "TUTOR_IA_RECHAZOS_POR_DIA", 5),
+            ia_exigir_consentimiento=(None if "TUTOR_IA_EXIGIR_CONSENTIMIENTO" not in env
+                                      else env.get("TUTOR_IA_EXIGIR_CONSENTIMIENTO") != "0"),
             ia_exigir_contactos=(None if "TUTOR_IA_EXIGIR_CONTACTOS" not in env
                                  else env.get("TUTOR_IA_EXIGIR_CONTACTOS") != "0"),
             ia_horas_escalar=_entero(env, "TUTOR_ALERTAS_HORAS_ESCALAR", 4),

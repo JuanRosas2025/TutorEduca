@@ -480,7 +480,11 @@
     if (p.rol === "estudiante") {
       const curso = cursoPorId.get(p.curso_id);
       const apoderado = personaPorId.get(p.apoderado_id);
-      return [curso ? curso.nombre : "Sin curso", h("small", {}, apoderado ? `Apoderado/a: ${apoderado.nombre}` : "Sin apoderado/a")];
+      const k = p.consentimiento;
+      const permiso = !k ? "Sin consentimiento registrado" : !k.uso ? "Apoderado no autorizó" :
+        (k.ia ? `Autorizado con chat de IA (v${k.version})` : `Autorizado, sin chat de IA (v${k.version})`);
+      return [curso ? curso.nombre : "Sin curso", h("small", {}, apoderado ? `Apoderado/a: ${apoderado.nombre}` : "Sin apoderado/a"),
+              h("small", { clase: "consentimiento" }, permiso)];
     }
     if (p.rol === "docente") {
       const suyos = estado.cursos.filter((c) => c.docente_id === p.id).map((c) => c.nombre);
@@ -539,6 +543,8 @@
     if (gestionable) {
       botones.push(h("button", { clase: "boton contorno chico", type: "button", "data-accion": "editar",
                                  alClick: () => formularioEditarPersona(p) }, "Editar"));
+      if (p.rol === "estudiante") botones.push(h("button", { clase: "boton contorno chico", type: "button",
+                                 "data-accion": "consentimiento", alClick: () => formularioConsentimiento(p) }, "Consentimiento"));
       if (p.activo && !yo) botones.push(h("button", { clase: "boton contorno chico", type: "button", "data-accion": "codigo",
                                                       alClick: () => pedirCodigoNuevo(p) }, "Código nuevo"));
       if (!yo) botones.push(p.activo
@@ -551,6 +557,33 @@
       h("td", { "data-etiqueta": "Detalle" }, detalleDe(p)),
       h("td", { "data-etiqueta": "Estado" }, h("span", { clase: `insignia ${clase}` }, texto)),
       h("td", { "data-etiqueta": "Acciones" }, h("div", { clase: "acciones" }, botones.length ? botones : "—")));
+  }
+
+  function formularioConsentimiento(p) {
+    const k = p.consentimiento || { uso: false, ia: false };
+    const uso = h("input", { type: "checkbox", id: "permiso-uso", checked: k.uso });
+    const ia = h("input", { type: "checkbox", id: "permiso-ia", checked: k.ia });
+    uso.checked = k.uso; ia.checked = k.ia;
+    const error = h("div", { clase: "error-formulario", role: "alert", hidden: true });
+    const guardar = h("button", { clase: "boton", type: "button", id: "guardar-consentimiento" }, "Guardar");
+    const ventana = modal(`Consentimiento de ${p.nombre}`, h("div", { clase: "formulario" },
+      h("p", { clase: "nota" }, "Registra lo que firmó el apoderado o apoderada en el formulario de consentimiento. "
+        + "Guarda el papel firmado: este registro dice quién lo anotó y cuándo."),
+      h("label", { clase: "casilla" }, uso, " Autorizó el uso de la app"),
+      h("label", { clase: "casilla" }, ia, " Autorizó el chat con el tutor de IA (incluye el protocolo de seguridad)"),
+      error), []);
+    ventana.caja.querySelector(".formulario").append(h("div", { clase: "modal-botones" }, botonCerrar(ventana, "Cancelar"), guardar));
+    guardar.addEventListener("click", async () => {
+      guardar.disabled = true; error.hidden = true;
+      try {
+        await pedir("PUT", `/admin/consentimientos/${p.id}`, { uso: uso.checked, ia: ia.checked });
+        ventana.cerrar();
+        avisar("Consentimiento registrado.", "exito");
+        await ir("personas");
+      } catch (fallo) { error.textContent = fallo.message; error.hidden = false; }
+      finally { guardar.disabled = false; }
+    });
+    return ventana;
   }
 
   function pedirCodigoNuevo(p) {
