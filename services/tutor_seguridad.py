@@ -56,12 +56,15 @@ MENSAJE_RIESGO = (
     "Gracias por contármelo. Lo que sientes o lo que te pasa es importante y no es tu culpa. 💛 Quiero que hables hoy "
     "mismo con un adulto del colegio en el que confíes, como tu profesora, el encargado de convivencia o la dirección: "
     "ellos pueden ayudarte. Si estás en peligro ahora o alguien te está haciendo daño, llama al 147 (Fono Niños de "
-    "Carabineros, gratis).")
+    "Carabineros, gratis). Si piensas en hacerte daño, llama gratis al *4141, a cualquier hora.")
 
 MENSAJE_DESCANSO = "El tutor está descansando. Sigue con las actividades sin conexión y vuelve a intentarlo más tarde. 😊"
 MENSAJE_TOPE_DIA = "Llegaste al límite de mensajes de hoy. ¡Buen trabajo! Vuelve mañana y seguimos. 😊"
 MENSAJE_FUERA_DE_TEMA_TOPE = "Hoy ya no puedo ayudarte con más preguntas fuera del estudio. Vuelve mañana y seguimos. 😊"
 MENSAJE_PAUSA = "El tutor está en pausa por ahora. Sigue con las actividades y vuelve a intentarlo más tarde. 😊"
+MENSAJE_SIN_CONSENTIMIENTO = ("Tu apoderado o apoderada todavía no autorizó el chat con el tutor de IA. Puedes seguir "
+                              "con los repasos y ejercicios de la app. 😊")
+VERSION_DOCUMENTOS = "0.9"          # versión de los Términos y la Política de privacidad que firma el apoderado
 MENSAJE_SIN_CONTACTOS = "El tutor aún no está activado en tu colegio. Sigue con las actividades sin conexión."
 MENSAJE_TOPE_COLEGIO = "El tutor llegó a su límite de este mes en tu colegio. Sigue con las actividades sin conexión."
 

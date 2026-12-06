@@ -299,6 +299,15 @@ TABLAS: tuple[Tabla, ...] = (
         C("quien", "cadena", 120),
     ), indices=("recibido_en",), solo_servidor=True,
         comentario="Mini encuesta de opinión: se envía desde la app sin necesidad de tener cuenta. 1 a 5 en facil y util"),
+    Tabla("consentimientos", (
+        C("estudiante_id", "entero", nulo=False, clave_primaria=True, referencia="usuarios(id)", en_cascada=True),
+        C("uso", "entero", nulo=False, defecto=0),
+        C("ia", "entero", nulo=False, defecto=0),
+        C("version", "cadena", 10, nulo=False),
+        C("registrado_por", "entero", nulo=False),
+        C("registrado_en", "fecha_hora", nulo=False),
+    ), solo_servidor=True,
+        comentario="Consentimiento del apoderado por estudiante (uso de la app y chat de IA), con versión y quién lo registró"),
     Tabla("contactos_alerta", (
         C("id", "pk"),
         C("colegio_id", "entero", nulo=False, referencia="colegios(id)"),

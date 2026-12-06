@@ -18,6 +18,7 @@ from kivy.uix.widget import Widget
 from models.modelos import EscalaNotas, EstadoRefuerzo
 from services import calendario
 from views.calendario_vista import CalendarioMes, lista_eventos, tarjeta_asistencia
+from views.opinion_screen import boton_opinion
 from views.componentes import (Avatar, BarraProgreso, Boton, CajaNota, Chip, Columna, EstadoVacio, Etiqueta, Fila,
                             FilaLista, Icono, InsigniaIcono, Metrica, Separador, Superficie, TarjetaTocable, Texto,
                             encabezado_seccion, leyenda_notas)
@@ -171,6 +172,7 @@ class PantallaApoderado(PantallaConPestanas):
         c.add_widget(leyenda_notas())
         c.add_widget(Boton("Calculadora de notas", icono="calculator", variante="contorno", acento=self.ACENTO, alto=44,
                            tamano=14, al_presionar=lambda: self.app.ir_a("calculadora")))
+        c.add_widget(boton_opinion(self.app, self.ACENTO))
 
         c.add_widget(encabezado_seccion("Lo que está reforzando"))
         if not activos:

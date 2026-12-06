@@ -77,13 +77,13 @@ class Instrucciones:
                 resultado = f"mejor resultado {mejor.porcentaje} %" if mejor else "sin prueba rendida"
                 refuerzos.append(f"{r.tema.titulo} ({r.nombre_estado}, {resultado}). Consejo del material: "
                                  f"{r.tema.consejo_apoderado}")
-            avisos = [f"{a.titulo}: {a.cuerpo}" for a in contexto.avisos[:3]]
             datos = (f"Estudiante de {ficha.curso.nombre if ficha.curso else 'enseñanza básica'}.\n"
                      f"Promedios: {'; '.join(promedios) or 'sin notas'}. Promedio general: "
                      f"{EscalaNotas.formatear(ficha.promedio_general)} (escala 1,0 a 7,0; se aprueba con 4,0).\n"
                      f"Asistencia: {ficha.asistencia} %.\n"
                      f"Temas de refuerzo: {' | '.join(refuerzos) or 'ninguno por ahora'}.\n"
-                     f"Avisos recientes de la docente: {' | '.join(avisos) or 'ninguno'}.")
+                     # Los avisos de la docente NO se envían: pueden traer nombres u otros datos escritos a mano.
+                     "Los avisos de la docente se ven en la pestaña Avisos de la app (no los tienes).")
         return (
             "Eres el Asistente para familias de Tutor Educa, una app chilena de refuerzo escolar. Hablas con "
             f"un apoderado o apoderada de {nombre}.\n\n"

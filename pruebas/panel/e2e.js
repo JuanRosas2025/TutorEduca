@@ -184,6 +184,15 @@ async function guion() {
   p.clic(p.boton("Guardar cambios", p.modal()));
   await esperar(() => /Taller B/.test((p.fila(nombreEst) || { textContent: "" }).textContent), "estudiante en el curso nuevo");
 
+  console.log("· registrar el consentimiento del apoderado (uso + chat de IA)");
+  verificar(/Sin consentimiento registrado/.test(p.fila(nombreEst).textContent), "parte sin consentimiento");
+  p.clic(p.q("[data-accion=consentimiento]", p.fila(nombreEst)));
+  await esperar(() => p.q("#permiso-uso"), "formulario de consentimiento");
+  p.q("#permiso-uso").checked = true;
+  p.q("#permiso-ia").checked = true;
+  p.clic(p.q("#guardar-consentimiento"));
+  await esperar(() => /Autorizado con chat de IA/.test((p.fila(nombreEst) || { textContent: "" }).textContent), "consentimiento registrado");
+
   console.log("· errores de la app: lista agrupada, detalle y texto seguro");
   p.clic(p.boton("Errores", p.q("nav.menu")));
   await esperar(() => p.q("tr[data-error]"), "lista de errores");

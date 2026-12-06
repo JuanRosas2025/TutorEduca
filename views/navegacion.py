@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
@@ -110,7 +111,7 @@ class BotonPestana(ButtonBehavior, BoxLayout):
     """Una pestaña de la barra inferior (ícono + texto + contador opcional)."""
 
     def __init__(self, texto: str, icono: str, acento, al_presionar):
-        super().__init__(orientation="vertical", padding=(0, dp(6), 0, dp(4)), spacing=dp(3))
+        super().__init__(orientation="vertical", padding=(dp(2), dp(6), dp(2), dp(4)), spacing=dp(3))
         self.acento = acento
         # Zona simple (no es un layout): el ícono y el contador se ubican a mano.
         self._zona = Widget(size_hint_y=None, height=dp(30))
@@ -125,14 +126,23 @@ class BotonPestana(ButtonBehavior, BoxLayout):
             self._circulo = Ellipse(size=self._insignia.size)
         self._zona.add_widget(self._pildora)
         self._zona.add_widget(self._insignia)
-        self._zona.bind(pos=self._ubicar, size=self._ubicar)
-        self._etiqueta = Label(text=texto, font_name=Tipografia.MEDIA, font_size=sp(11.5),
-                               color=color(Paleta.TINTA_TENUE), size_hint_y=None, height=dp(16))
+        # Se reubica cuando cambia cualquier cosa del layout; el trigger agrupa los cambios y corre después de que
+        # Kivy termina de acomodar la fila (si no, el ícono quedaba con la posición de antes del acomodo).
+        self._reubicar = Clock.create_trigger(self._ubicar, -1)
+        for widget in (self, self._zona):
+            widget.bind(pos=self._reubicar, size=self._reubicar)
+        # La etiqueta nunca se sale de su pestaña: se acorta con "..." y la letra no crece sin límite con el
+        # tamaño de texto que el usuario eligió en el teléfono (no crece más allá del tamaño normal, como en las barras de Android).
+        self._etiqueta = Label(text=texto, font_name=Tipografia.MEDIA, font_size=min(sp(11.5), dp(11.5)),
+                               color=color(Paleta.TINTA_TENUE), size_hint_y=None, height=dp(18),
+                               halign="center", valign="middle", shorten=True, shorten_from="right")
+        self._etiqueta.bind(size=lambda w, t: setattr(w, "text_size", t))
         self.add_widget(self._zona)
         self.add_widget(self._etiqueta)
         self.bind(on_release=lambda *_: al_presionar())
 
     def _ubicar(self, *_):
+        self._pildora.width = min(dp(58), max(dp(30), self.width - dp(4)))
         self._pildora.center = self._zona.center
         self._insignia.pos = (self._pildora.right - dp(14), self._pildora.top - dp(12))
         self._circulo.pos = self._insignia.pos
@@ -147,14 +157,14 @@ class BotonPestana(ButtonBehavior, BoxLayout):
     def insignia(self, cantidad: int) -> None:
         self._insignia.text = str(cantidad) if cantidad < 10 else "9+"
         self._insignia.opacity = 1 if cantidad else 0
-        self._ubicar()
+        self._reubicar()
 
 
 class BarraInferior(_ConLinea, ConFondo, BoxLayout):
     """Barra de pestañas inferior (como en las apps de celular)."""
 
     def __init__(self, pestanas, acento, al_cambiar, **kwargs):
-        super().__init__(orientation="horizontal", size_hint_y=None, height=dp(66), padding=(dp(4), 0),
+        super().__init__(orientation="horizontal", size_hint_y=None, height=dp(68), padding=(dp(4), 0),
                          color_fondo=color(Paleta.SUPERFICIE), radio=0, **kwargs)
         self._agregar_linea(arriba=True)
         self.botones = {}

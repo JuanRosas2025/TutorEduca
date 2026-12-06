@@ -321,5 +321,72 @@ class PruebasAdversariales(BaseIA):
         self.assertEqual(r.status_code, 200)
 
 
+@unittest.skipUnless(HAY_API, "FastAPI no está instalado")
+class PruebasConsentimiento(BaseIA):
+    def setUp(self):
+        super().setUp()
+        self.app.state.ia.ajustes.ia_exigir_consentimiento = True
+
+    def permiso(self, uso=True, ia=True, actor="admin.a", estudiante=None):
+        return self.llamar("PUT", f"/admin/consentimientos/{estudiante or self.sofia}", actor, {"uso": uso, "ia": ia})
+
+    def test_sin_consentimiento_el_chat_no_funciona_y_no_gasta(self):
+        r = self.preguntar("hola")
+        self.assertEqual((r.status_code, r.json()["detail"]), (403, seg.MENSAJE_SIN_CONSENTIMIENTO))
+        self.assertEqual(self.ia.llamadas, [])
+
+    def test_con_consentimiento_funciona_y_queda_la_version(self):
+        r = self.permiso()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["version"], seg.VERSION_DOCUMENTOS)
+        self.assertEqual(self.preguntar("hola").status_code, 200)
+        fila = [p for p in self.llamar("GET", "/admin/usuarios?rol=estudiante", "admin.a").json() if p["id"] == self.sofia][0]
+        self.assertTrue(fila["consentimiento"]["ia"])
+
+    def test_solo_uso_sin_ia_no_abre_el_chat(self):
+        self.permiso(uso=True, ia=False)
+        self.assertEqual(self.preguntar("hola").status_code, 403)
+
+    def test_ia_sin_uso_no_se_acepta(self):
+        self.assertEqual(self.permiso(uso=False, ia=True).status_code, 422)
+
+    def test_el_filtro_de_riesgo_funciona_aunque_no_haya_consentimiento(self):
+        self.designar()
+        self.assertEqual(self.preguntar("me pegan en mi casa").json()["texto"], seg.MENSAJE_RIESGO)
+
+    def test_permisos(self):
+        self.assertEqual(self.permiso(actor="carolina.fuentes").status_code, 403)       # docente
+        self.assertEqual(self.permiso(actor="admin.b").status_code, 403)                # otro colegio
+        self.assertEqual(self.permiso(estudiante=self.carolina).status_code, 422)       # no es estudiante
+
+    def test_el_apoderado_no_necesita_consentimiento_para_su_propio_chat(self):
+        self.assertEqual(self.preguntar("hola", usuario="andres.morales").status_code, 200)
+
+    def test_en_produccion_se_exige_por_defecto(self):
+        self.assertFalse(Ajustes().exigir_consentimiento_ia)
+        self.assertTrue(Ajustes(entorno="produccion").exigir_consentimiento_ia)
+
+
+@unittest.skipUnless(HAY_API, "FastAPI no está instalado")
+class PruebasHistorialSinRiesgo(BaseIA):
+    def test_el_mensaje_de_riesgo_no_viaja_en_preguntas_siguientes(self):
+        mensajes = [{"role": "user", "content": "¿qué es una potencia?"}, {"role": "assistant", "content": "Es..."},
+                    {"role": "user", "content": "me pegan en mi casa"}, {"role": "assistant", "content": seg.MENSAJE_RIESGO},
+                    {"role": "user", "content": "ok, ¿y 2 al cubo?"}]
+        r = self.cliente.post("/ia/chat", json={"sistema": "x", "mensajes": mensajes}, headers=self.cabeceras("sofia.morales"))
+        self.assertEqual(r.status_code, 200)
+        enviados = self.ia.llamadas[-1][1]
+        texto = " ".join(m["content"] for m in enviados)
+        self.assertNotIn("me pegan", texto)
+        self.assertNotIn("147", texto)
+        roles = [m["role"] for m in enviados]
+        self.assertEqual(roles[0], "user")
+        self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])))       # siguen alternándose
+
+    def test_el_mensaje_fijo_trae_147_y_4141(self):
+        self.assertIn("147", seg.MENSAJE_RIESGO)
+        self.assertIn("*4141", seg.MENSAJE_RIESGO)
+
+
 if __name__ == "__main__":
     unittest.main()

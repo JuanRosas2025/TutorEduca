@@ -26,6 +26,7 @@ from services.validaciones import validar_aviso
 from models.modelos import Aviso, EscalaNotas, EstadoRefuerzo, promedio
 from services import calendario
 from views.calendario_vista import CalendarioMes, abrir_evento_nuevo, abrir_lista_del_dia, lista_eventos
+from views.opinion_screen import boton_opinion
 from views.componentes import (Avatar, Boton, CampoTexto, Chip, Columna, EstadoVacio, Etiqueta, Fila, FilaLista,
                            InsigniaIcono, Interruptor, Metrica, Separador, Superficie, TarjetaTocable, Texto,
                            encabezado_seccion, insignia_nota_tendencia, leyenda_notas)
@@ -269,6 +270,7 @@ class PantallaDocente(PantallaConPestanas):
         c.add_widget(acciones)
         c.add_widget(Boton("Calculadora de notas", icono="calculator", variante="contorno", acento=self.ACENTO, alto=44,
                            tamano=14, al_presionar=lambda: self.app.ir_a("calculadora", curso_id=self.curso.id)))
+        c.add_widget(boton_opinion(self.app, self.ACENTO))
 
         resumen = Superficie()
         fila = Fila()

@@ -108,6 +108,16 @@ class ServidorRemoto(RepositorioTutor):
                 self.bd.insertar("uso_ia", {"colegio_id": int(colegio_id), "mes": mes, "mensajes": int(mensajes),
                                             "tokens": int(tokens)})
 
+    def consentimiento(self, estudiante_id: int) -> dict | None:
+        return self.bd.consultar_uno("SELECT * FROM consentimientos WHERE estudiante_id = ?", (int(estudiante_id),))
+
+    def fijar_consentimiento(self, estudiante_id: int, uso: bool, ia: bool, version: str, por: int, en: str) -> None:
+        with self.bd.transaccion():
+            self.bd.ejecutar("DELETE FROM consentimientos WHERE estudiante_id = ?", (int(estudiante_id),))
+            self.bd.insertar("consentimientos", {"estudiante_id": int(estudiante_id), "uso": int(bool(uso)),
+                                                 "ia": int(bool(ia)), "version": version, "registrado_por": int(por),
+                                                 "registrado_en": en})
+
     def contactos_alerta(self, colegio_id: int) -> list[dict]:
         """Los adultos designados (principal y respaldo) con su nombre y correo, en orden."""
         return self.bd.consultar(
