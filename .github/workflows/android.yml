@@ -69,8 +69,13 @@ jobs:
       - name: Instalar Buildozer
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --upgrade buildozer "Cython==0.29.33" virtualenv
+          python -m pip install "buildozer==1.6.0" "Cython==0.29.33" virtualenv
           buildozer --version
+
+      # Buildozer 1.6.0 ignora android.build_tools_version y baja la build-tools más nueva, aunque sea una versión de
+      # prueba (rc) que su sdkmanager no encuentra («Aidl not found»). Este parche lo corrige.
+      - name: Corregir Buildozer (build-tools fija, sin versiones rc)
+        run: python "${{ steps.spec.outputs.dir }}/herramientas/parche_buildozer.py"
 
       # Guarda lo que Buildozer descarga (Android SDK/NDK, python-for-android): la segunda vez es mucho más rápido.
       - name: Recordar las descargas de Buildozer
