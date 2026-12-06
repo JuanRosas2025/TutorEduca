@@ -46,6 +46,9 @@ fullscreen = 0
 android.permissions = INTERNET,ACCESS_NETWORK_STATE
 
 android.api = 33
+# Versión FIJA de build-tools: sin esto buildozer intenta bajar la más nueva que exista (por ejemplo una «rc» de prueba
+# como 38.0.0rc1), que su sdkmanager no encuentra, y la compilación falla con «Aidl not found».
+android.build_tools_version = 33.0.2
 android.minapi = 24
 android.ndk = 25b
 android.ndk_api = 24
@@ -85,6 +88,9 @@ warn_on_root = 1
 [app@nuevo]
 p4a.branch = v2026.05.09
 android.api = 35
+# Versión FIJA de build-tools: sin esto buildozer intenta bajar la más nueva que exista (por ejemplo una «rc» de prueba
+# como 38.0.0rc1), que su sdkmanager no encuentra, y la compilación falla con «Aidl not found».
+android.build_tools_version = 35.0.0
 android.minapi = 24
 android.ndk = 28c
 android.ndk_api = 24
