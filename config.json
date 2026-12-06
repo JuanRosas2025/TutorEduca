@@ -19,6 +19,7 @@
     "tiempo_espera": 40
   },
   "app": {
+    "opiniones_url": "https://54-20-186-238.sslip.io",
     "carpeta_datos": "",
     "intervalo_sincronizacion": 15,
     "diagnostico": false,
