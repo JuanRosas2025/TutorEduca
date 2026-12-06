@@ -204,7 +204,7 @@ Lo último debe mostrar **20** (o más) tablas. Si dice `0`, el `source` no func
 ## Paso 9. El archivo `.env`
 
 ```bash
-cp backend/.env.ejemplo .env
+cp backend/.env.ejemplo .env      # si dice «No such file», mira la nota de abajo
 chmod 600 .env
 nano .env
 ```
@@ -221,23 +221,33 @@ Completa **solo** estos valores (ignora lo de «Opción B»):
 | `TUTOR_IA_API_KEY` | (opcional) la clave de la IA; sin ella el tutor responde con el modo de respaldo. **Pon además un límite de gasto y alertas al 50, 80 y 100 % en la consola de Anthropic y en AWS Budgets** |
 | `TUTOR_IA_ACTIVADA` | `1` enciende y `0` apaga la IA (también hay un botón en el panel, pestaña Alertas) |
 
+> **¿«cannot stat backend/.env.ejemplo»?** Los archivos que empiezan con punto no se suben si cargaste el proyecto a GitHub
+> arrastrando carpetas en la página web. Crea el `.env` directamente con `nano .env` y copia el contenido de
+> `backend/.env.ejemplo` desde el zip, o sube ese archivo a GitHub con «Add file → Create new file» y el nombre `backend/.env.ejemplo`.
+
 ## Paso 10. Encender todo
+
+> **Todos** los comandos `docker compose` de esta guía llevan `--env-file .env` y se corren desde `~/TutorEduca`. Sin eso,
+> Docker busca el `.env` dentro de `backend/` y reclama que falta una variable (`TUTOR_DB_HOST`, `TUTOR_DOMINIO`...), aunque el
+> servidor esté funcionando bien. Para no escribirlo cada vez:
+> `echo "alias tutor='docker compose -f backend/docker-compose.lightsail.yml --env-file .env'" >> ~/.bashrc && source ~/.bashrc`
+> y luego `tutor ps`, `tutor logs api`, `tutor exec api python -m backend.revisar`.
 
 ```bash
 docker compose -f backend/docker-compose.lightsail.yml --env-file .env up -d --build
-docker compose -f backend/docker-compose.lightsail.yml ps          # api y caddy: «running»
+docker compose -f backend/docker-compose.lightsail.yml --env-file .env ps          # api y caddy: «running»
 curl https://TU-DOMINIO/salud                                       # debe responder {"estado":"ok"...}
 ```
 
-Si no responde: `docker compose -f backend/docker-compose.lightsail.yml logs api` y `... logs caddy` (ver «Si algo falla»).
+Si no responde: `docker compose -f backend/docker-compose.lightsail.yml --env-file .env logs api` y `... logs caddy` (ver «Si algo falla»).
 
 ## Paso 11. Crear el colegio y tu cuenta de superadministrador
 
 Estas cuentas **no tienen contraseña**: cada comando muestra un **código de invitación** que sirve una sola vez.
 
 ```bash
-docker compose -f backend/docker-compose.lightsail.yml exec api python -m backend.crear_colegio "Colegio Piloto"
-docker compose -f backend/docker-compose.lightsail.yml exec api python -m backend.crear_usuario superadmin TU-CORREO@ejemplo.cl "Tu Nombre" --invitacion
+docker compose -f backend/docker-compose.lightsail.yml --env-file .env exec api python -m backend.crear_colegio "Colegio Piloto"
+docker compose -f backend/docker-compose.lightsail.yml --env-file .env exec api python -m backend.crear_usuario superadmin TU-CORREO@ejemplo.cl "Tu Nombre" --invitacion
 ```
 
 Luego abre
@@ -248,7 +258,7 @@ Ahí verás la pestaña **Opiniones** (solo el superadministrador la ve).
 ### Revisión previa (hazla antes de entregarle la app a un colegio)
 
 ```bash
-docker compose -f backend/docker-compose.lightsail.yml exec api python -m backend.revisar
+docker compose -f backend/docker-compose.lightsail.yml --env-file .env exec api python -m backend.revisar
 ```
 
 Muestra `OK`, `AVISO`, `FALLA` y `MANUAL`. Si hay un **FALLA**, no abras el servidor todavía (por ejemplo, faltan tablas:
@@ -270,21 +280,16 @@ Solo esas dos personas pueden leer el extracto de las alertas (ni siquiera el su
 
 ## Paso 12. Conectar la app
 
-Edita `config.json` de la app y vuelve a compilar el APK (workflow de GitHub Actions):
+Edita `config.json` de la app y vuelve a compilar el APK (workflow de GitHub Actions). Hay tres formas de armar el APK;
+ninguna es «solo para el release», elige según para qué lo vas a usar:
 
-- **Solo para recoger opiniones** (los colegas prueban la demostración y responden la encuesta, sin cuentas):
+| APK | `config.json` | Sirve para |
+|---|---|---|
+| **Demostración sin servidor** | `"servidor": { "motor": "auto" }` (como viene) | Mostrar la app con cuentas de prueba inventadas. Funciona **sin internet**: lo más seguro en un colegio rural |
+| **Demostración + encuesta** | lo anterior y `"app": { "opiniones_url": "https://TU-DOMINIO" }` | Lo mismo, y quienes la prueban envían su opinión al servidor cuando tengan señal |
+| **Conectada al servidor** | `"servidor": { "motor": "http", "url": "https://TU-DOMINIO" }` | Cuentas reales creadas en el panel (piloto y release). Necesita internet para ingresar la primera vez y para sincronizar |
 
-```json
-"app": { "opiniones_url": "https://TU-DOMINIO", "diagnostico": false }
-```
-
-- **Para usar la app de verdad con el servidor** (cuentas, cursos, notas, asistencia):
-
-```json
-"servidor": { "motor": "http", "url": "https://TU-DOMINIO" }
-```
-
-> Pon `"diagnostico": false` antes de entregar la app a otras personas.
+`"diagnostico": false` ya viene así desde la 0.9: déjalo en `false` en cualquier APK que entregues a otras personas.
 
 Los respaldos de la base los hace Lightsail solos cada día. **Prueba una restauración** al menos una vez (en la consola:
 tu base → **Snapshots/Backups** → crear una base nueva desde un respaldo) antes de guardar datos de verdad.

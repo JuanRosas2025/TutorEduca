@@ -34,6 +34,19 @@ class ConexionApp:
         self.pendientes = self.local.cantidad_pendientes()
         self.solicitar_sincronizacion()
 
+    def recargar(self) -> None:
+        """Gesto «arrastrar hacia abajo»: vuelve a dibujar con lo guardado y, si hay servidor, sincroniza y avisa."""
+        if self.usuario is None:
+            return
+        self.datos.invalidar()
+        self._refrescar_pantalla()
+        if self.en_linea:
+            self.notificador.mostrar("Actualizando…", "aviso")
+            self.solicitar_sincronizacion(avisar=True)
+        else:
+            self.monitor.comprobar()
+            self.notificador.mostrar("Sin conexión con el servidor: se muestra lo guardado en el teléfono.", "aviso")
+
     def solicitar_sincronizacion(self, avisar: bool = False) -> None:
         if self.usuario is None or not self.en_linea:
             if avisar:
