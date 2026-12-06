@@ -18,7 +18,7 @@ source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,json,txt
 source.exclude_dirs = backend,pruebas,herramientas,capturas,database,datos_locales,docs,bin,.buildozer,.git,.github,__pycache__,node_modules,tests
 source.exclude_patterns = config.local.json,docker-compose*,*.sql,*.md,*.db
 
-# La versión se lee de services/version.py (VERSION_APP = "0.9.0"): se cambia en un solo lugar.
+# La versión se lee de services/version.py (VERSION_APP = "0.9.1"): se cambia en un solo lugar.
 version.regex = VERSION_APP = ["'](.*)["']
 version.filename = %(source.dir)s/services/version.py
 

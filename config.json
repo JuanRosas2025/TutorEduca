@@ -12,15 +12,16 @@
   },
   "ia": {
     "proveedor": "anthropic",
-    "modelo": "claude-haiku-4-5-20251001",
+    "modelo": "claude-haiku-5-5",
     "api_key": "",
     "url_base": "",
-    "max_tokens": 700,
+    "max_tokens": 300,
     "tiempo_espera": 40
   },
   "app": {
     "carpeta_datos": "",
     "intervalo_sincronizacion": 15,
-    "diagnostico": true
+    "diagnostico": false,
+    "opiniones_url": ""
   }
 }
