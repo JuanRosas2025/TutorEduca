@@ -33,7 +33,14 @@ services:
       TUTOR_DB_CLAVE: ${MYSQL_PASSWORD:?Falta MYSQL_PASSWORD en .env}
       TUTOR_DB_NOMBRE: tutor_educa
       TUTOR_IA_API_KEY: ${TUTOR_IA_API_KEY:-}
-      TUTOR_IA_CUOTA_DIARIA: ${TUTOR_IA_CUOTA_DIARIA:-40}
+      TUTOR_IA_CUOTA_DIARIA: ${TUTOR_IA_CUOTA_DIARIA:-15}
+      TUTOR_IA_ACTIVADA: ${TUTOR_IA_ACTIVADA:-1}
+      TUTOR_IA_TOPE_MENSUAL: ${TUTOR_IA_TOPE_MENSUAL:-40000000}
+      TUTOR_IA_MODELO: ${TUTOR_IA_MODELO:-claude-haiku-5-5}
+      TUTOR_SMTP_SERVIDOR: ${TUTOR_SMTP_SERVIDOR:-}
+      TUTOR_SMTP_USUARIO: ${TUTOR_SMTP_USUARIO:-}
+      TUTOR_SMTP_CLAVE: ${TUTOR_SMTP_CLAVE:-}
+      TUTOR_SMTP_REMITENTE: ${TUTOR_SMTP_REMITENTE:-}
       TUTOR_CONFIAR_PROXY: "1"        # la IP real de cada persona llega por Caddy (X-Forwarded-For)
     depends_on:
       db: {condition: service_healthy}

@@ -8,4 +8,4 @@ Reutiliza ``models/`` y ``services/`` de la app (esquema, repositorio, contrase√
 Ejecutar:  python -m backend        (ver backend/README.md)
 """
 
-VERSION = "0.1.0"
+VERSION = "0.9.0"          # PreRelease: debe coincidir con services/version.py (lo comprueba una prueba)

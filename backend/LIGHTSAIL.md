@@ -28,10 +28,15 @@ actuales en la página de Lightsail: elige la instancia y la base **más pequeñ
 ## Paso 2. IP fija y firewall
 
 1. **Networking** → **Create static IP** → asóciala a `tutor-educa`. Anota la IP (por ejemplo `3.4.5.6`). *Sin IP fija, la dirección cambia al reiniciar.*
-2. En la instancia → pestaña **Networking** → **IPv4 Firewall**: deja solo
-   - **SSH (22)**: restringido a **tu IP** (botón «Restrict to IP address»),
+2. En la instancia → pestaña **Networking** → **IPv4 Firewall** deja estas reglas (borra cualquier otra):
+   - **SSH (22)**: para **empezar, déjala abierta a cualquier IP** (sin marcar «Restrict to IP address»). Entrar exige la llave de
+     Lightsail, así que no es inseguro, y evita quedarte afuera por culpa de la IP. **Cuando todo funcione**, restríngela a tu
+     IP **y marca «Allow Lightsail browser SSH/RDP»**: si no marcas esa casilla, el botón «Connect using SSH» del navegador
+     deja de funcionar (la documentación de Lightsail lo explica así).
    - **HTTP (80)** y **HTTPS (443)**: abiertos a todos.
-   Borra cualquier otra regla.
+3. Si la instancia tiene **IPv6** activado, aparece además un **IPv6 Firewall** con sus propias reglas: ábrelo igual
+   (22, 80 y 443), o desactiva IPv6 en la pestaña Networking. Y ojo con la «IP» que restringes: es la IP **pública de tu
+   internet** (la del router), no la de tu computador, y en internet móvil o de la universidad **cambia seguido**.
 
 ## Paso 3. El dominio (o una alternativa para el piloto)
 
@@ -62,17 +67,65 @@ Desde la consola de Lightsail: instancia → **Connect using SSH** (abre una ter
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y docker.io docker-compose-v2 unzip
+sudo apt-get install -y docker.io docker-compose-v2 unzip git
 sudo usermod -aG docker $USER
 # cierra la terminal y vuelve a entrar para que el cambio se aplique
 docker --version && docker compose version
 timedatectl      # debe decir:  System clock synchronized: yes
 ```
 
-## Paso 6. Subir el proyecto al servidor
+## Paso 6. Llevar el proyecto al servidor
 
-La forma más simple: desde **tu computador** (donde está `TutorEducaV0_7.zip`), con el botón de subir archivos de la
-terminal de Lightsail, o con `scp`:
+Elige **una** de las dos formas. Todos los comandos siguientes se ejecutan **dentro de la carpeta `Tutor_Educa`**: la que
+tiene adentro `backend/`, `database/`, `models/`, `services/` y `main.py` (compruébalo con `ls`).
+
+### Opción A (recomendada): bajarlo desde GitHub
+
+Ventaja: para actualizar la app o el servidor después, basta con `git pull` y volver a encender (paso 10).
+
+```bash
+sudo apt-get install -y git
+```
+
+- **Si el repositorio es público:**
+
+  ```bash
+  git clone https://github.com/TU-USUARIO/TU-REPO.git
+  ```
+
+- **Si el repositorio es privado (lo normal):** usa una **llave de solo lectura** («deploy key») para ese repositorio:
+
+  ```bash
+  ssh-keygen -t ed25519 -C "lightsail-tutor-educa" -f ~/.ssh/tutor_deploy -N ""
+  cat ~/.ssh/tutor_deploy.pub          # copia TODA esa línea
+  ```
+
+  En GitHub: tu repositorio → **Settings → Deploy keys → Add deploy key**, pega la línea y **deja sin marcar** «Allow write access».
+  Luego, en el servidor:
+
+  ```bash
+  printf 'Host github.com\n  IdentityFile ~/.ssh/tutor_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+  chmod 600 ~/.ssh/config
+  git clone git@github.com:TU-USUARIO/TU-REPO.git      # la primera vez pregunta si confías en github.com: escribe yes
+  ```
+
+  *(La otra forma es clonar por HTTPS con un «token» de acceso personal: pide usuario y, como contraseña, el token. Crea
+  uno **de un solo repositorio y con permiso de solo lectura de «Contents»**, y no lo pegues dentro de la dirección del
+  repositorio, porque quedaría guardado en texto plano.)*
+
+Después entra a la carpeta correcta:
+
+```bash
+cd TU-REPO              # y si adentro hay una carpeta Tutor_Educa:   cd Tutor_Educa
+ls                      # debe mostrar backend  database  models  services  main.py ...
+```
+
+Para **actualizar** más adelante: `git pull` y luego el comando del paso 10. Ni el `.env`, ni los certificados, ni los datos
+viajan por Git (están en `.gitignore`): se quedan solo en el servidor.
+
+### Opción B: subir el zip
+
+Desde **tu computador** (donde está `TutorEducaV0_7.zip`), con el botón de subir archivos de la terminal de Lightsail, o con `scp`:
 
 ```bash
 scp TutorEducaV0_7.zip ubuntu@3.4.5.6:~       # (con la llave que descargaste de Lightsail)
@@ -82,10 +135,8 @@ Y en el servidor:
 
 ```bash
 unzip TutorEducaV0_7.zip
-cd TutorEducaV0.7/Tutor_Educa
+cd TutorEducaV0.9/Tutor_Educa
 ```
-
-Todos los comandos siguientes se ejecutan **dentro de esa carpeta** (`Tutor_Educa`).
 
 ## Paso 7. Certificado de la base de datos (conexión cifrada)
 
@@ -98,35 +149,57 @@ ls -l backend/certificados/global-bundle.pem      # debe pesar cientos de KB, no
 *(Si ese enlace no abre, en la consola de Lightsail, tu base de datos, pestaña **Connect**, hay un enlace para descargar el
 certificado SSL. Guárdalo con ese mismo nombre.)*
 
-## Paso 8. Crear la base y el usuario de la API
+## Paso 8. Crear las tablas y el usuario de la API
 
 La API **no** debe usar el usuario administrador: tendrá su propio usuario, con permisos solo sobre la base `tutor_educa`.
+Todo se hace en **una sola sesión de MySQL** (así la contraseña se escribe una vez y no hay nada que copiar mal).
 
-Primero genera el SQL de producción (crea la base `tutor_educa`, las tablas y la materia, **sin cuentas de prueba**). Si no
-tienes Python en el servidor, ya viene hecho en `database/tutor_educa_produccion.sql` dentro del zip.
-
-Carga el esquema con el usuario administrador (reemplaza `ENDPOINT`; te pedirá la contraseña del administrador):
+**8.1. Inventa la contraseña de la API** (será tu `TUTOR_DB_CLAVE`). Que sea larga y **solo letras y números** (sin comillas ni
+símbolos raros, para no confundir a MySQL). Genera una y anótala en tu gestor de contraseñas:
 
 ```bash
-docker run --rm -i -v "$PWD/backend/certificados:/c:ro" -v "$PWD/database:/d:ro" mysql:8.4 \
-  sh -c 'mysql -h ENDPOINT -P 3306 -u dbmasteruser -p --ssl-ca=/c/global-bundle.pem --ssl-mode=VERIFY_IDENTITY < /d/tutor_educa_produccion.sql'
+openssl rand -base64 24 | tr -d '/+=\n'; echo
 ```
 
-Crea el usuario de la API (cámbiale la contraseña por una **larga y distinta**, y anótala: será `TUTOR_DB_CLAVE`):
+**8.2. Abre la sesión de MySQL** como administrador. Reemplaza `ENDPOINT` por el del paso 4 (**solo el nombre**, sin `:3306` ni
+`https://`). Te pedirá la contraseña del administrador (al escribirla **no se ve nada**: es normal; pégala y Enter):
 
 ```bash
-docker run --rm -it -v "$PWD/backend/certificados:/c:ro" mysql:8.4 \
+docker run --rm -it -v "$PWD/backend/certificados:/c:ro" -v "$PWD/database:/d:ro" mysql:8.4 \
   mysql -h ENDPOINT -P 3306 -u dbmasteruser -p --ssl-ca=/c/global-bundle.pem --ssl-mode=VERIFY_IDENTITY
 ```
 
-y dentro de MySQL:
+Cuando aparezca el símbolo `mysql>`, escribe estas líneas **una por una** (cada una termina con Enter):
 
 ```sql
-CREATE USER 'tutor_api'@'%' IDENTIFIED BY 'PON-AQUI-UNA-CLAVE-LARGA';
+source /d/tutor_educa_produccion.sql
+```
+
+*(Muestra muchas líneas «Query OK»: es normal, está creando las tablas. Si lo repites, no rompe nada.)* Luego:
+
+```sql
+CREATE USER 'tutor_api'@'%' IDENTIFIED BY 'LA-CONTRASEÑA-DEL-8.1';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON tutor_educa.* TO 'tutor_api'@'%';
 FLUSH PRIVILEGES;
-EXIT;
+SELECT COUNT(*) AS tablas FROM information_schema.tables WHERE table_schema = 'tutor_educa';
+EXIT
 ```
+
+Lo último debe mostrar **20** (o más) tablas. Si dice `0`, el `source` no funcionó: revisa el cuadro de abajo.
+
+> **Por qué no con `mysql ... < archivo.sql`:** con ese formato, `-p` toma la primera línea del archivo como si fuera la
+> contraseña y responde «Access denied». Ese fallo salió en una versión anterior de esta guía; el `source` dentro de la sesión
+> lo evita.
+
+**Si algo sale mal en este paso**
+
+| Mensaje | Qué significa |
+|---|---|
+| `Access denied for user 'dbmasteruser'` | La contraseña del administrador está mal. Cópiala de nuevo en Lightsail: tu base → **Connect** (hay opción para verla o cambiarla). |
+| `Can't connect to MySQL server ... (110)` o `(111)` | La instancia no llega a la base: revisa que **ENDPOINT** esté bien escrito (sin puerto), que la base esté **Available** y en la **misma región**, y el **VPC peering** (paso 4). |
+| `SSL connection error` / `certificate verify failed` | El certificado del paso 7 falta, está vacío o no es el de la base. Vuelve a bajarlo y revisa `ls -l backend/certificados/global-bundle.pem`. |
+| `Failed to open file '/d/tutor_educa_produccion.sql'` | Estás en otra carpeta: el comando debe ejecutarse **dentro de `Tutor_Educa`** (la que tiene `database/`). |
+| `ERROR 1396 ... Operation CREATE USER failed` | Ese usuario ya existe (lo creaste antes). Sigue al paso 9 con la contraseña que le pusiste, o cámbiasela: `ALTER USER 'tutor_api'@'%' IDENTIFIED BY 'nueva';` |
 
 ## Paso 9. El archivo `.env`
 
@@ -145,7 +218,8 @@ Completa **solo** estos valores (ignora lo de «Opción B»):
 | `TUTOR_DB_HOST` | el **Endpoint** del paso 4 |
 | `TUTOR_DB_USUARIO` | `tutor_api` |
 | `TUTOR_DB_CLAVE` | la contraseña del paso 8 |
-| `TUTOR_IA_API_KEY` | (opcional) la clave de la IA; sin ella el tutor responde con el modo de respaldo |
+| `TUTOR_IA_API_KEY` | (opcional) la clave de la IA; sin ella el tutor responde con el modo de respaldo. **Pon además un límite de gasto y alertas al 50, 80 y 100 % en la consola de Anthropic y en AWS Budgets** |
+| `TUTOR_IA_ACTIVADA` | `1` enciende y `0` apaga la IA (también hay un botón en el panel, pestaña Alertas) |
 
 ## Paso 10. Encender todo
 
@@ -170,6 +244,29 @@ Luego abre
 `https://TU-DOMINIO/panel`. En la pantalla de ingreso, usa la opción para **activar tu cuenta con un código de invitación**:
 escribe tu correo, el código y elige tu contraseña (al menos 10 caracteres, con letras y números). Después ingresa con ella.
 Ahí verás la pestaña **Opiniones** (solo el superadministrador la ve).
+
+### Revisión previa (hazla antes de entregarle la app a un colegio)
+
+```bash
+docker compose -f backend/docker-compose.lightsail.yml exec api python -m backend.revisar
+```
+
+Muestra `OK`, `AVISO`, `FALLA` y `MANUAL`. Si hay un **FALLA**, no abras el servidor todavía (por ejemplo, faltan tablas:
+la base debe crearse completa en el paso 8, no hay migraciones). Los **MANUAL** los haces tú: límites de gasto en
+Anthropic y AWS Budgets, probar una restauración de respaldo y cerrar el puerto 22 a tu IP.
+
+### Antes de encender el tutor de IA con estudiantes: contactos de alerta
+
+El tutor avisa a un adulto del colegio cuando un estudiante cuenta algo que podría ser una vulneración de derechos
+(más detalle en `PENDIENTES.md`, tarea 38 y 39). **En producción el chat de IA no funciona hasta que el colegio tenga dos
+contactos designados**, y los dos deben ser cuentas de **administrador** del colegio (por ejemplo, el/la encargado/a de
+convivencia y la dirección):
+
+1. Crea las dos cuentas de administrador del colegio (`crear_usuario admin ... --colegio-id 1 --invitacion`).
+2. Ingresa al panel con una de ellas → pestaña **Alertas** → elige al contacto **principal** y al de **respaldo** → Guardar.
+
+Solo esas dos personas pueden leer el extracto de las alertas (ni siquiera el superadministrador). Si no configuras correo
+(`TUTOR_SMTP_*`), las alertas **solo se ven en el panel**: pide al colegio que lo revise a diario.
 
 ## Paso 12. Conectar la app
 
@@ -206,12 +303,27 @@ tu base → **Snapshots/Backups** → crear una base nueva desde un respaldo) an
 
 | Síntoma | Qué mirar |
 |---|---|
+| **No puedo entrar al servidor (SSH)** | Mira la sección «No logro entrar por SSH» más abajo. |
 | `curl https://TU-DOMINIO/salud` no responde | El registro **A** (o el nombre de `sslip.io`) debe apuntar a la IP fija; los puertos **80 y 443** abiertos en el firewall de Lightsail; `logs caddy` (si dice que no puede obtener el certificado, casi siempre es DNS o puertos). |
 | `logs api` dice «TUTOR_DB_SSL_CA apunta a un archivo que no existe» | Falta el paso 7, o no está en `backend/certificados/global-bundle.pem`. |
 | `logs api` dice «No uses el usuario administrador» | En `.env`, `TUTOR_DB_USUARIO` debe ser `tutor_api`, no `dbmasteruser`. |
 | `logs api` dice que no puede conectar con MySQL | `TUTOR_DB_HOST` sin puerto ni `https://`; contraseña correcta; misma región; VPC peering (ver paso 4). |
 | La app dice «sin conexión» | Que `https://TU-DOMINIO/salud` abra desde el navegador del teléfono; que la URL de `config.json` sea `https://` y sin `/` al final. |
 | Las opiniones no llegan | `opiniones_url` en `config.json` (o el `servidor.url` si usas el motor http); el panel, pestaña Opiniones, solo la ve el **superadministrador**. |
+
+## No logro entrar por SSH
+
+Fíjate **cómo** intentas entrar y **qué mensaje** sale:
+
+| Cómo / mensaje | Causa más probable | Qué hacer |
+|---|---|---|
+| Botón **«Connect using SSH»** (navegador): se abre y no conecta, o dice que no pudo conectar | La regla de SSH está restringida a una IP y **falta marcar «Allow Lightsail browser SSH/RDP»**; o el firewall IPv6 no tiene la regla; o la instancia aún no termina de iniciar | Instancia en estado **Running**; regla SSH (TCP 22) en **IPv4 e IPv6**; pruébala **sin restringir**; espera 2–3 minutos y reintenta; como último recurso **Reboot** (menú de la instancia) |
+| Desde tu terminal: **«Connection timed out»** | Algo bloquea el puerto 22 **entre tu internet y AWS** (redes de universidades, trabajos y a veces internet móvil lo hacen), o usas la IP vieja | Prueba **con el botón del navegador** (sale desde AWS, no desde tu red): si ese funciona, tu red bloquea el 22; prueba con otra red (por ejemplo, el internet del celular). Usa la **IP fija** (la dinámica anterior deja de servir al asociar la fija) |
+| Desde tu terminal: **«Permission denied (publickey)»** | Usuario o llave equivocados | Usuario **`ubuntu`** (en minúscula); la llave debe ser la de **esa región**: **Account → SSH keys → Default key**. En el computador: `ssh -i LightsailDefaultKey-REGION.pem ubuntu@IP-FIJA` |
+| «**UNPROTECTED PRIVATE KEY FILE**» (en Linux o Mac) | El archivo de la llave es legible por otros | `chmod 400 LightsailDefaultKey-REGION.pem` |
+| Todo lo anterior bien, pero se queda «colgado» | Instancia sin memoria (pasa con el plan de 512 MB al construir Docker) | Reiníciala desde la consola y usa un plan de **2 GB** |
+
+En la consola, instancia → pestaña **Connect → «Use your own SSH client»** muestra el comando exacto para tu instancia.
 
 ## Costos y apagado
 

@@ -1,6 +1,6 @@
 -- ===============================================================
 -- Tutor Educa: base de datos para MySQL / MariaDB (phpMyAdmin)
--- Generado el 26-11-2026 con herramientas/generar_sql_mysql.py
+-- Generado el 04-12-2026 con herramientas/generar_sql_mysql.py
 --
 -- Cómo importarlo: phpMyAdmin > Importar > elegir este archivo > Importar.
 -- Crea la base 'tutor_educa'. Si se importa otra vez, borra y recrea las tablas.
@@ -14,6 +14,10 @@ CREATE DATABASE IF NOT EXISTS tutor_educa CHARACTER SET utf8mb4 COLLATE utf8mb4_
 USE tutor_educa;
 
 DROP TABLE IF EXISTS estado_servidor;
+DROP TABLE IF EXISTS uso_ia;
+DROP TABLE IF EXISTS alertas_ia_accesos;
+DROP TABLE IF EXISTS alertas_ia;
+DROP TABLE IF EXISTS contactos_alerta;
 DROP TABLE IF EXISTS opiniones;
 DROP TABLE IF EXISTS errores_app;
 DROP TABLE IF EXISTS eventos;
@@ -274,6 +278,47 @@ CREATE TABLE IF NOT EXISTS opiniones (
   quien VARCHAR(120)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Mini encuesta de opinión: se envía desde la app sin necesidad de tener cuenta. 1 a 5 en facil y util';
 
+CREATE TABLE IF NOT EXISTS contactos_alerta (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  orden INT NOT NULL,
+  usuario_id INT NOT NULL,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id),
+  FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Adultos del colegio que reciben las alertas del tutor de IA. orden 1 = principal, 2 = respaldo';
+
+CREATE TABLE IF NOT EXISTS alertas_ia (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  nivel ENUM('grave', 'revisar') NOT NULL DEFAULT 'revisar',
+  origen ENUM('filtro', 'modelo') NOT NULL DEFAULT 'filtro',
+  extracto TEXT,
+  creada_en DATETIME NOT NULL,
+  recibida_por INT,
+  recibida_en DATETIME,
+  escalada_en DATETIME,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Alertas del tutor de IA por una posible vulneracion de derechos. Solo el extracto, nunca la conversacion';
+
+CREATE TABLE IF NOT EXISTS alertas_ia_accesos (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  alerta_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  accion ENUM('abrio', 'recibido') NOT NULL,
+  en DATETIME NOT NULL,
+  FOREIGN KEY (alerta_id) REFERENCES alertas_ia(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Registro de quien abrio o confirmo cada alerta';
+
+CREATE TABLE IF NOT EXISTS uso_ia (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  mes VARCHAR(7) NOT NULL,
+  mensajes INT NOT NULL DEFAULT 0,
+  tokens INT NOT NULL DEFAULT 0,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Uso mensual del tutor de IA por colegio (mensajes y tokens estimados de entrada y salida)';
+
 CREATE TABLE IF NOT EXISTS estado_servidor (
   clave VARCHAR(40) NOT NULL PRIMARY KEY,
   valor VARCHAR(80)
@@ -281,22 +326,22 @@ CREATE TABLE IF NOT EXISTS estado_servidor (
 
 -- colegios: 1 fila(s)
 INSERT INTO colegios (id, nombre, activo, creado_en) VALUES
-  (1, 'Colegio Demo', 1, '2026-09-27 10:00:00');
+  (1, 'Colegio Demo', 1, '2026-10-05 10:00:00');
 
 -- usuarios: 12 fila(s)
 INSERT INTO usuarios (id, correo, nombre, rol, clave_hash, activo, creado_en, colegio_id) VALUES
-  (1, 'carolina.fuentes@tutoreduca.cl', 'Carolina Fuentes', 'docente', 'pbkdf2_sha256$120000$eb6718c0f4b13963$86/pm2mP+sGKvNSQ4Lj0WweJVTy167LRT3KvWmaog10', 1, '2026-09-27 10:00:00', 1),
-  (2, 'sofia.morales@tutoreduca.cl', 'Sofía Morales', 'estudiante', 'pbkdf2_sha256$120000$69c03238a55a0389$PZzpxVlsl5ko5hichRLnwCbQ36VDiUo5je9N5BYUDjM', 1, '2026-09-27 10:00:00', 1),
-  (3, 'tomas.rojas@tutoreduca.cl', 'Tomás Rojas', 'estudiante', 'pbkdf2_sha256$120000$b0b505c26e02f51d$AxW2BdufXdO5wy0alTLPzFbtFSRRpY/3Nm7xn9jrOYw', 1, '2026-09-27 10:00:00', 1),
-  (4, 'camila.perez@tutoreduca.cl', 'Camila Pérez', 'estudiante', 'pbkdf2_sha256$120000$f0918e9a1abe7b5c$qnB18LkP7LqIDC+HAGT8QmQ0Qnhy6goKsdAbJK5b8bg', 1, '2026-09-27 10:00:00', 1),
-  (5, 'diego.soto@tutoreduca.cl', 'Diego Soto', 'estudiante', 'pbkdf2_sha256$120000$e7a1e98f3c21b920$2gPzRgJIF+yJPLYCE4DyEXSHGlpkqYHvYMy3eHD1D7k', 1, '2026-09-27 10:00:00', 1),
-  (6, 'martina.diaz@tutoreduca.cl', 'Martina Díaz', 'estudiante', 'pbkdf2_sha256$120000$444acf2d1eaea72f$1zMjb6ZJiYgQrjNdVF9pD/WMciMLwYB5XUuqGj+ntY4', 1, '2026-09-27 10:00:00', 1),
-  (7, 'benjamin.munoz@tutoreduca.cl', 'Benjamín Muñoz', 'estudiante', 'pbkdf2_sha256$120000$8bc9c89d3932345c$QnH1Zt+mwyBi9xSvIPQo+tx4nd6BGPS1YfapXEY8Lgo', 1, '2026-09-27 10:00:00', 1),
-  (8, 'isidora.vargas@tutoreduca.cl', 'Isidora Vargas', 'estudiante', 'pbkdf2_sha256$120000$d97e0a2e1167e1f8$xHjbuyjGw3XJwld8FXqZEQ96MVMg193oNeBunyC+4zE', 1, '2026-09-27 10:00:00', 1),
-  (9, 'matias.contreras@tutoreduca.cl', 'Matías Contreras', 'estudiante', 'pbkdf2_sha256$120000$5816813f7f5fd191$qSMlURYo2vFle/CoR2CJC4h9N4EVzlQsuZgYoEKkauA', 1, '2026-09-27 10:00:00', 1),
-  (10, 'andres.morales@tutoreduca.cl', 'Andrés Morales', 'apoderado', 'pbkdf2_sha256$120000$638622177fee9b31$pR+AZ9iqqpebD58h6Z+Dix6YSUobIGy4me/NF2R6yV4', 1, '2026-09-27 10:00:00', 1),
-  (11, 'rodrigo.perez@tutoreduca.cl', 'Rodrigo Pérez', 'apoderado', 'pbkdf2_sha256$120000$e71ff99c4bb9cecb$ijHvPweozYwQiqXCGpu+WGYK5UgNPngaIyamAk28/GA', 1, '2026-09-27 10:00:00', 1),
-  (12, 'carmen.soto@tutoreduca.cl', 'Carmen Soto', 'apoderado', 'pbkdf2_sha256$120000$94b6c8f709cc8895$sW9MLWIQSIoPIhUQtyDgovZ270I8j1uX0L8YY+DuCv8', 1, '2026-09-27 10:00:00', 1);
+  (1, 'carolina.fuentes@tutoreduca.cl', 'Carolina Fuentes', 'docente', 'pbkdf2_sha256$120000$f18eb795c99ddf3a$5fmLNlH8R94Mgc2qTYqmoqrJ9rQ2Ya23jaIqliH4hUo', 1, '2026-10-05 10:00:00', 1),
+  (2, 'sofia.morales@tutoreduca.cl', 'Sofía Morales', 'estudiante', 'pbkdf2_sha256$120000$47f181bc53ca89b4$T6py85zcEPtY4kBgFLRc7AhKgOW4GhW4kIptok5HlF4', 1, '2026-10-05 10:00:00', 1),
+  (3, 'tomas.rojas@tutoreduca.cl', 'Tomás Rojas', 'estudiante', 'pbkdf2_sha256$120000$7daf93a2d1dc21fd$o/H3h4LAxIYIgGtJf1uuw0Sd3AbnxjgqVRDBTWFeK4E', 1, '2026-10-05 10:00:00', 1),
+  (4, 'camila.perez@tutoreduca.cl', 'Camila Pérez', 'estudiante', 'pbkdf2_sha256$120000$d63617f6f56831d9$qe4zqFevpd/6PLrwA9zgHFF7lFyi60DbP0cEBj+ZqPY', 1, '2026-10-05 10:00:00', 1),
+  (5, 'diego.soto@tutoreduca.cl', 'Diego Soto', 'estudiante', 'pbkdf2_sha256$120000$47cf49fb875a8004$TtyuRHRS3PCBM/h0hh4W/E8FRPTXLsXPY6lim5Lc1YU', 1, '2026-10-05 10:00:00', 1),
+  (6, 'martina.diaz@tutoreduca.cl', 'Martina Díaz', 'estudiante', 'pbkdf2_sha256$120000$3c94709a948a9e4e$YPLOJta0s3FHfNrlYxwQlHJ6PzxK+6yfHnaQ/PCLAbI', 1, '2026-10-05 10:00:00', 1),
+  (7, 'benjamin.munoz@tutoreduca.cl', 'Benjamín Muñoz', 'estudiante', 'pbkdf2_sha256$120000$a51a9550576f0e32$HeE45rnhHtaoBQZyrz/cIfk6dPa2x2xSp5oYmmkHwKk', 1, '2026-10-05 10:00:00', 1),
+  (8, 'isidora.vargas@tutoreduca.cl', 'Isidora Vargas', 'estudiante', 'pbkdf2_sha256$120000$68e5691bb7ff930c$16vYYn0lTxFxz7beS4H85zbEByJbyaMNoyq5SmIMndQ', 1, '2026-10-05 10:00:00', 1),
+  (9, 'matias.contreras@tutoreduca.cl', 'Matías Contreras', 'estudiante', 'pbkdf2_sha256$120000$ccfd16692c70d60b$X1UDZpI/1iEIWTS2IaRaBF2nz7wXT0Mm6ad5dpsT114', 1, '2026-10-05 10:00:00', 1),
+  (10, 'andres.morales@tutoreduca.cl', 'Andrés Morales', 'apoderado', 'pbkdf2_sha256$120000$95df2adf52bcffbb$WY1tXfBN8K5YdsrzpECz+UE1TYcOSMySLZHLlplRfas', 1, '2026-10-05 10:00:00', 1),
+  (11, 'rodrigo.perez@tutoreduca.cl', 'Rodrigo Pérez', 'apoderado', 'pbkdf2_sha256$120000$ab5d56a5d3f59c6d$2Pks/xrwSBLmpt8e9icW8wFvTvvDB/0u17EJ7s2O3Y8', 1, '2026-10-05 10:00:00', 1),
+  (12, 'carmen.soto@tutoreduca.cl', 'Carmen Soto', 'apoderado', 'pbkdf2_sha256$120000$b6f40bae9553cce8$qTum0V3z3hZbVLZPYxSm/YIQduO6IsHrsphy8qptN24', 1, '2026-10-05 10:00:00', 1);
 
 -- cursos: 1 fila(s)
 INSERT INTO cursos (id, nombre, nivel, docente_id, anio, colegio_id) VALUES
@@ -323,126 +368,126 @@ INSERT INTO asignaturas (id, nombre, icono, color, tiene_tutor, orden) VALUES
 
 -- calificaciones: 120 fila(s)
 INSERT INTO calificaciones (id, estudiante_id, asignatura_id, nota, descripcion, fecha) VALUES
-  (1, 2, 'mat', 5.0, 'Evaluación 1', '2026-10-12'),
-  (2, 2, 'mat', 4.8, 'Evaluación 2', '2026-11-06'),
-  (3, 2, 'mat', 5.6, 'Evaluación 3', '2026-12-01'),
-  (4, 2, 'len', 6.2, 'Evaluación 1', '2026-10-12'),
-  (5, 2, 'len', 6.5, 'Evaluación 2', '2026-11-06'),
-  (6, 2, 'len', 6.0, 'Evaluación 3', '2026-12-01'),
-  (7, 2, 'cie', 5.9, 'Evaluación 1', '2026-10-12'),
-  (8, 2, 'cie', 6.3, 'Evaluación 2', '2026-11-06'),
-  (9, 2, 'cie', 6.1, 'Evaluación 3', '2026-12-01'),
-  (10, 2, 'his', 6.8, 'Evaluación 1', '2026-10-12'),
-  (11, 2, 'his', 6.6, 'Evaluación 2', '2026-11-06'),
-  (12, 2, 'his', 7.0, 'Evaluación 3', '2026-12-01'),
-  (13, 2, 'ing', 6.0, 'Evaluación 1', '2026-10-12'),
-  (14, 2, 'ing', 5.5, 'Evaluación 2', '2026-11-06'),
-  (15, 2, 'ing', 6.2, 'Evaluación 3', '2026-12-01'),
-  (16, 3, 'mat', 6.1, 'Evaluación 1', '2026-10-12'),
-  (17, 3, 'mat', 5.8, 'Evaluación 2', '2026-11-06'),
-  (18, 3, 'mat', 6.4, 'Evaluación 3', '2026-12-01'),
-  (19, 3, 'len', 5.5, 'Evaluación 1', '2026-10-12'),
-  (20, 3, 'len', 5.9, 'Evaluación 2', '2026-11-06'),
-  (21, 3, 'len', 6.0, 'Evaluación 3', '2026-12-01'),
-  (22, 3, 'cie', 5.2, 'Evaluación 1', '2026-10-12'),
-  (23, 3, 'cie', 5.0, 'Evaluación 2', '2026-11-06'),
-  (24, 3, 'cie', 5.6, 'Evaluación 3', '2026-12-01'),
-  (25, 3, 'his', 6.0, 'Evaluación 1', '2026-10-12'),
-  (26, 3, 'his', 6.3, 'Evaluación 2', '2026-11-06'),
-  (27, 3, 'his', 5.8, 'Evaluación 3', '2026-12-01'),
-  (28, 3, 'ing', 5.8, 'Evaluación 1', '2026-10-12'),
-  (29, 3, 'ing', 6.1, 'Evaluación 2', '2026-11-06'),
-  (30, 3, 'ing', 5.5, 'Evaluación 3', '2026-12-01'),
-  (31, 4, 'mat', 3.8, 'Evaluación 1', '2026-10-12'),
-  (32, 4, 'mat', 4.2, 'Evaluación 2', '2026-11-06'),
-  (33, 4, 'mat', 4.4, 'Evaluación 3', '2026-12-01'),
-  (34, 4, 'len', 5.6, 'Evaluación 1', '2026-10-12'),
-  (35, 4, 'len', 6.0, 'Evaluación 2', '2026-11-06'),
-  (36, 4, 'len', 5.8, 'Evaluación 3', '2026-12-01'),
-  (37, 4, 'cie', 4.9, 'Evaluación 1', '2026-10-12'),
-  (38, 4, 'cie', 5.3, 'Evaluación 2', '2026-11-06'),
-  (39, 4, 'cie', 5.1, 'Evaluación 3', '2026-12-01'),
-  (40, 4, 'his', 5.5, 'Evaluación 1', '2026-10-12'),
-  (41, 4, 'his', 5.9, 'Evaluación 2', '2026-11-06'),
-  (42, 4, 'his', 6.1, 'Evaluación 3', '2026-12-01'),
-  (43, 4, 'ing', 4.8, 'Evaluación 1', '2026-10-12'),
-  (44, 4, 'ing', 5.2, 'Evaluación 2', '2026-11-06'),
-  (45, 4, 'ing', 5.0, 'Evaluación 3', '2026-12-01'),
-  (46, 5, 'mat', 4.5, 'Evaluación 1', '2026-10-12'),
-  (47, 5, 'mat', 5.0, 'Evaluación 2', '2026-11-06'),
-  (48, 5, 'mat', 4.6, 'Evaluación 3', '2026-12-01'),
-  (49, 5, 'len', 6.3, 'Evaluación 1', '2026-10-12'),
-  (50, 5, 'len', 6.0, 'Evaluación 2', '2026-11-06'),
-  (51, 5, 'len', 6.6, 'Evaluación 3', '2026-12-01'),
-  (52, 5, 'cie', 6.0, 'Evaluación 1', '2026-10-12'),
-  (53, 5, 'cie', 5.8, 'Evaluación 2', '2026-11-06'),
-  (54, 5, 'cie', 6.4, 'Evaluación 3', '2026-12-01'),
-  (55, 5, 'his', 6.9, 'Evaluación 1', '2026-10-12'),
-  (56, 5, 'his', 6.7, 'Evaluación 2', '2026-11-06'),
-  (57, 5, 'his', 6.8, 'Evaluación 3', '2026-12-01'),
-  (58, 5, 'ing', 5.9, 'Evaluación 1', '2026-10-12'),
-  (59, 5, 'ing', 6.2, 'Evaluación 2', '2026-11-06'),
-  (60, 5, 'ing', 6.0, 'Evaluación 3', '2026-12-01'),
-  (61, 6, 'mat', 6.8, 'Evaluación 1', '2026-10-12'),
-  (62, 6, 'mat', 6.5, 'Evaluación 2', '2026-11-06'),
-  (63, 6, 'mat', 7.0, 'Evaluación 3', '2026-12-01'),
-  (64, 6, 'len', 6.6, 'Evaluación 1', '2026-10-12'),
-  (65, 6, 'len', 6.9, 'Evaluación 2', '2026-11-06'),
-  (66, 6, 'len', 6.4, 'Evaluación 3', '2026-12-01'),
-  (67, 6, 'cie', 6.5, 'Evaluación 1', '2026-10-12'),
-  (68, 6, 'cie', 6.7, 'Evaluación 2', '2026-11-06'),
-  (69, 6, 'cie', 6.3, 'Evaluación 3', '2026-12-01'),
-  (70, 6, 'his', 6.2, 'Evaluación 1', '2026-10-12'),
-  (71, 6, 'his', 6.6, 'Evaluación 2', '2026-11-06'),
-  (72, 6, 'his', 6.4, 'Evaluación 3', '2026-12-01'),
-  (73, 6, 'ing', 6.9, 'Evaluación 1', '2026-10-12'),
-  (74, 6, 'ing', 7.0, 'Evaluación 2', '2026-11-06'),
-  (75, 6, 'ing', 6.7, 'Evaluación 3', '2026-12-01'),
-  (76, 7, 'mat', 5.4, 'Evaluación 1', '2026-10-12'),
-  (77, 7, 'mat', 5.8, 'Evaluación 2', '2026-11-06'),
-  (78, 7, 'mat', 5.5, 'Evaluación 3', '2026-12-01'),
-  (79, 7, 'len', 4.9, 'Evaluación 1', '2026-10-12'),
-  (80, 7, 'len', 5.3, 'Evaluación 2', '2026-11-06'),
-  (81, 7, 'len', 5.1, 'Evaluación 3', '2026-12-01'),
-  (82, 7, 'cie', 5.6, 'Evaluación 1', '2026-10-12'),
-  (83, 7, 'cie', 5.2, 'Evaluación 2', '2026-11-06'),
-  (84, 7, 'cie', 5.8, 'Evaluación 3', '2026-12-01'),
-  (85, 7, 'his', 5.0, 'Evaluación 1', '2026-10-12'),
-  (86, 7, 'his', 5.4, 'Evaluación 2', '2026-11-06'),
-  (87, 7, 'his', 5.7, 'Evaluación 3', '2026-12-01'),
-  (88, 7, 'ing', 4.6, 'Evaluación 1', '2026-10-12'),
-  (89, 7, 'ing', 5.0, 'Evaluación 2', '2026-11-06'),
-  (90, 7, 'ing', 5.3, 'Evaluación 3', '2026-12-01'),
-  (91, 8, 'mat', 5.9, 'Evaluación 1', '2026-10-12'),
-  (92, 8, 'mat', 6.2, 'Evaluación 2', '2026-11-06'),
-  (93, 8, 'mat', 6.0, 'Evaluación 3', '2026-12-01'),
-  (94, 8, 'len', 6.4, 'Evaluación 1', '2026-10-12'),
-  (95, 8, 'len', 6.1, 'Evaluación 2', '2026-11-06'),
-  (96, 8, 'len', 6.7, 'Evaluación 3', '2026-12-01'),
-  (97, 8, 'cie', 5.8, 'Evaluación 1', '2026-10-12'),
-  (98, 8, 'cie', 6.0, 'Evaluación 2', '2026-11-06'),
-  (99, 8, 'cie', 6.2, 'Evaluación 3', '2026-12-01'),
-  (100, 8, 'his', 6.5, 'Evaluación 1', '2026-10-12'),
-  (101, 8, 'his', 6.3, 'Evaluación 2', '2026-11-06'),
-  (102, 8, 'his', 6.1, 'Evaluación 3', '2026-12-01'),
-  (103, 8, 'ing', 6.2, 'Evaluación 1', '2026-10-12'),
-  (104, 8, 'ing', 6.4, 'Evaluación 2', '2026-11-06'),
-  (105, 8, 'ing', 6.6, 'Evaluación 3', '2026-12-01'),
-  (106, 9, 'mat', 4.0, 'Evaluación 1', '2026-10-12'),
-  (107, 9, 'mat', 3.6, 'Evaluación 2', '2026-11-06'),
-  (108, 9, 'mat', 4.5, 'Evaluación 3', '2026-12-01'),
-  (109, 9, 'len', 5.0, 'Evaluación 1', '2026-10-12'),
-  (110, 9, 'len', 4.6, 'Evaluación 2', '2026-11-06'),
-  (111, 9, 'len', 5.2, 'Evaluación 3', '2026-12-01'),
-  (112, 9, 'cie', 4.8, 'Evaluación 1', '2026-10-12'),
-  (113, 9, 'cie', 5.0, 'Evaluación 2', '2026-11-06'),
-  (114, 9, 'cie', 4.4, 'Evaluación 3', '2026-12-01'),
-  (115, 9, 'his', 5.3, 'Evaluación 1', '2026-10-12'),
-  (116, 9, 'his', 5.6, 'Evaluación 2', '2026-11-06'),
-  (117, 9, 'his', 5.0, 'Evaluación 3', '2026-12-01'),
-  (118, 9, 'ing', 4.3, 'Evaluación 1', '2026-10-12'),
-  (119, 9, 'ing', 4.9, 'Evaluación 2', '2026-11-06'),
-  (120, 9, 'ing', 4.7, 'Evaluación 3', '2026-12-01');
+  (1, 2, 'mat', 5.0, 'Evaluación 1', '2026-10-20'),
+  (2, 2, 'mat', 4.8, 'Evaluación 2', '2026-11-14'),
+  (3, 2, 'mat', 5.6, 'Evaluación 3', '2026-12-09'),
+  (4, 2, 'len', 6.2, 'Evaluación 1', '2026-10-20'),
+  (5, 2, 'len', 6.5, 'Evaluación 2', '2026-11-14'),
+  (6, 2, 'len', 6.0, 'Evaluación 3', '2026-12-09'),
+  (7, 2, 'cie', 5.9, 'Evaluación 1', '2026-10-20'),
+  (8, 2, 'cie', 6.3, 'Evaluación 2', '2026-11-14'),
+  (9, 2, 'cie', 6.1, 'Evaluación 3', '2026-12-09'),
+  (10, 2, 'his', 6.8, 'Evaluación 1', '2026-10-20'),
+  (11, 2, 'his', 6.6, 'Evaluación 2', '2026-11-14'),
+  (12, 2, 'his', 7.0, 'Evaluación 3', '2026-12-09'),
+  (13, 2, 'ing', 6.0, 'Evaluación 1', '2026-10-20'),
+  (14, 2, 'ing', 5.5, 'Evaluación 2', '2026-11-14'),
+  (15, 2, 'ing', 6.2, 'Evaluación 3', '2026-12-09'),
+  (16, 3, 'mat', 6.1, 'Evaluación 1', '2026-10-20'),
+  (17, 3, 'mat', 5.8, 'Evaluación 2', '2026-11-14'),
+  (18, 3, 'mat', 6.4, 'Evaluación 3', '2026-12-09'),
+  (19, 3, 'len', 5.5, 'Evaluación 1', '2026-10-20'),
+  (20, 3, 'len', 5.9, 'Evaluación 2', '2026-11-14'),
+  (21, 3, 'len', 6.0, 'Evaluación 3', '2026-12-09'),
+  (22, 3, 'cie', 5.2, 'Evaluación 1', '2026-10-20'),
+  (23, 3, 'cie', 5.0, 'Evaluación 2', '2026-11-14'),
+  (24, 3, 'cie', 5.6, 'Evaluación 3', '2026-12-09'),
+  (25, 3, 'his', 6.0, 'Evaluación 1', '2026-10-20'),
+  (26, 3, 'his', 6.3, 'Evaluación 2', '2026-11-14'),
+  (27, 3, 'his', 5.8, 'Evaluación 3', '2026-12-09'),
+  (28, 3, 'ing', 5.8, 'Evaluación 1', '2026-10-20'),
+  (29, 3, 'ing', 6.1, 'Evaluación 2', '2026-11-14'),
+  (30, 3, 'ing', 5.5, 'Evaluación 3', '2026-12-09'),
+  (31, 4, 'mat', 3.8, 'Evaluación 1', '2026-10-20'),
+  (32, 4, 'mat', 4.2, 'Evaluación 2', '2026-11-14'),
+  (33, 4, 'mat', 4.4, 'Evaluación 3', '2026-12-09'),
+  (34, 4, 'len', 5.6, 'Evaluación 1', '2026-10-20'),
+  (35, 4, 'len', 6.0, 'Evaluación 2', '2026-11-14'),
+  (36, 4, 'len', 5.8, 'Evaluación 3', '2026-12-09'),
+  (37, 4, 'cie', 4.9, 'Evaluación 1', '2026-10-20'),
+  (38, 4, 'cie', 5.3, 'Evaluación 2', '2026-11-14'),
+  (39, 4, 'cie', 5.1, 'Evaluación 3', '2026-12-09'),
+  (40, 4, 'his', 5.5, 'Evaluación 1', '2026-10-20'),
+  (41, 4, 'his', 5.9, 'Evaluación 2', '2026-11-14'),
+  (42, 4, 'his', 6.1, 'Evaluación 3', '2026-12-09'),
+  (43, 4, 'ing', 4.8, 'Evaluación 1', '2026-10-20'),
+  (44, 4, 'ing', 5.2, 'Evaluación 2', '2026-11-14'),
+  (45, 4, 'ing', 5.0, 'Evaluación 3', '2026-12-09'),
+  (46, 5, 'mat', 4.5, 'Evaluación 1', '2026-10-20'),
+  (47, 5, 'mat', 5.0, 'Evaluación 2', '2026-11-14'),
+  (48, 5, 'mat', 4.6, 'Evaluación 3', '2026-12-09'),
+  (49, 5, 'len', 6.3, 'Evaluación 1', '2026-10-20'),
+  (50, 5, 'len', 6.0, 'Evaluación 2', '2026-11-14'),
+  (51, 5, 'len', 6.6, 'Evaluación 3', '2026-12-09'),
+  (52, 5, 'cie', 6.0, 'Evaluación 1', '2026-10-20'),
+  (53, 5, 'cie', 5.8, 'Evaluación 2', '2026-11-14'),
+  (54, 5, 'cie', 6.4, 'Evaluación 3', '2026-12-09'),
+  (55, 5, 'his', 6.9, 'Evaluación 1', '2026-10-20'),
+  (56, 5, 'his', 6.7, 'Evaluación 2', '2026-11-14'),
+  (57, 5, 'his', 6.8, 'Evaluación 3', '2026-12-09'),
+  (58, 5, 'ing', 5.9, 'Evaluación 1', '2026-10-20'),
+  (59, 5, 'ing', 6.2, 'Evaluación 2', '2026-11-14'),
+  (60, 5, 'ing', 6.0, 'Evaluación 3', '2026-12-09'),
+  (61, 6, 'mat', 6.8, 'Evaluación 1', '2026-10-20'),
+  (62, 6, 'mat', 6.5, 'Evaluación 2', '2026-11-14'),
+  (63, 6, 'mat', 7.0, 'Evaluación 3', '2026-12-09'),
+  (64, 6, 'len', 6.6, 'Evaluación 1', '2026-10-20'),
+  (65, 6, 'len', 6.9, 'Evaluación 2', '2026-11-14'),
+  (66, 6, 'len', 6.4, 'Evaluación 3', '2026-12-09'),
+  (67, 6, 'cie', 6.5, 'Evaluación 1', '2026-10-20'),
+  (68, 6, 'cie', 6.7, 'Evaluación 2', '2026-11-14'),
+  (69, 6, 'cie', 6.3, 'Evaluación 3', '2026-12-09'),
+  (70, 6, 'his', 6.2, 'Evaluación 1', '2026-10-20'),
+  (71, 6, 'his', 6.6, 'Evaluación 2', '2026-11-14'),
+  (72, 6, 'his', 6.4, 'Evaluación 3', '2026-12-09'),
+  (73, 6, 'ing', 6.9, 'Evaluación 1', '2026-10-20'),
+  (74, 6, 'ing', 7.0, 'Evaluación 2', '2026-11-14'),
+  (75, 6, 'ing', 6.7, 'Evaluación 3', '2026-12-09'),
+  (76, 7, 'mat', 5.4, 'Evaluación 1', '2026-10-20'),
+  (77, 7, 'mat', 5.8, 'Evaluación 2', '2026-11-14'),
+  (78, 7, 'mat', 5.5, 'Evaluación 3', '2026-12-09'),
+  (79, 7, 'len', 4.9, 'Evaluación 1', '2026-10-20'),
+  (80, 7, 'len', 5.3, 'Evaluación 2', '2026-11-14'),
+  (81, 7, 'len', 5.1, 'Evaluación 3', '2026-12-09'),
+  (82, 7, 'cie', 5.6, 'Evaluación 1', '2026-10-20'),
+  (83, 7, 'cie', 5.2, 'Evaluación 2', '2026-11-14'),
+  (84, 7, 'cie', 5.8, 'Evaluación 3', '2026-12-09'),
+  (85, 7, 'his', 5.0, 'Evaluación 1', '2026-10-20'),
+  (86, 7, 'his', 5.4, 'Evaluación 2', '2026-11-14'),
+  (87, 7, 'his', 5.7, 'Evaluación 3', '2026-12-09'),
+  (88, 7, 'ing', 4.6, 'Evaluación 1', '2026-10-20'),
+  (89, 7, 'ing', 5.0, 'Evaluación 2', '2026-11-14'),
+  (90, 7, 'ing', 5.3, 'Evaluación 3', '2026-12-09'),
+  (91, 8, 'mat', 5.9, 'Evaluación 1', '2026-10-20'),
+  (92, 8, 'mat', 6.2, 'Evaluación 2', '2026-11-14'),
+  (93, 8, 'mat', 6.0, 'Evaluación 3', '2026-12-09'),
+  (94, 8, 'len', 6.4, 'Evaluación 1', '2026-10-20'),
+  (95, 8, 'len', 6.1, 'Evaluación 2', '2026-11-14'),
+  (96, 8, 'len', 6.7, 'Evaluación 3', '2026-12-09'),
+  (97, 8, 'cie', 5.8, 'Evaluación 1', '2026-10-20'),
+  (98, 8, 'cie', 6.0, 'Evaluación 2', '2026-11-14'),
+  (99, 8, 'cie', 6.2, 'Evaluación 3', '2026-12-09'),
+  (100, 8, 'his', 6.5, 'Evaluación 1', '2026-10-20'),
+  (101, 8, 'his', 6.3, 'Evaluación 2', '2026-11-14'),
+  (102, 8, 'his', 6.1, 'Evaluación 3', '2026-12-09'),
+  (103, 8, 'ing', 6.2, 'Evaluación 1', '2026-10-20'),
+  (104, 8, 'ing', 6.4, 'Evaluación 2', '2026-11-14'),
+  (105, 8, 'ing', 6.6, 'Evaluación 3', '2026-12-09'),
+  (106, 9, 'mat', 4.0, 'Evaluación 1', '2026-10-20'),
+  (107, 9, 'mat', 3.6, 'Evaluación 2', '2026-11-14'),
+  (108, 9, 'mat', 4.5, 'Evaluación 3', '2026-12-09'),
+  (109, 9, 'len', 5.0, 'Evaluación 1', '2026-10-20'),
+  (110, 9, 'len', 4.6, 'Evaluación 2', '2026-11-14'),
+  (111, 9, 'len', 5.2, 'Evaluación 3', '2026-12-09'),
+  (112, 9, 'cie', 4.8, 'Evaluación 1', '2026-10-20'),
+  (113, 9, 'cie', 5.0, 'Evaluación 2', '2026-11-14'),
+  (114, 9, 'cie', 4.4, 'Evaluación 3', '2026-12-09'),
+  (115, 9, 'his', 5.3, 'Evaluación 1', '2026-10-20'),
+  (116, 9, 'his', 5.6, 'Evaluación 2', '2026-11-14'),
+  (117, 9, 'his', 5.0, 'Evaluación 3', '2026-12-09'),
+  (118, 9, 'ing', 4.3, 'Evaluación 1', '2026-10-20'),
+  (119, 9, 'ing', 4.9, 'Evaluación 2', '2026-11-14'),
+  (120, 9, 'ing', 4.7, 'Evaluación 3', '2026-12-09');
 
 -- temas: 7 fila(s)
 INSERT INTO temas (id, asignatura_id, titulo, nivel, orden, icono, resumen, contenido, clave, error_comun, consejo_apoderado) VALUES
@@ -518,39 +563,33 @@ INSERT INTO preguntas (id, tema_id, orden, enunciado, tipo, alternativas, respue
 
 -- refuerzos: 7 fila(s)
 INSERT INTO refuerzos (id, estudiante_id, tema_id, estado, mensaje, desbloqueado_por, desbloqueado_en, actualizado_en, activo) VALUES
-  (1, 2, 'mat-ecuaciones', 'en_progreso', 'Sofía, repasa ecuaciones antes de la prueba del viernes. ¡Tú puedes!', 1, '2026-11-21 09:00:00', '2026-11-22 18:00:00', 1),
-  (2, 2, 'mat-fracciones', 'logrado', '', 1, '2026-11-06 09:00:00', '2026-11-07 18:00:00', 1),
-  (3, 4, 'mat-enteros', 'disponible', 'Camila, empieza por los ejemplos resueltos. Vas bien.', 1, '2026-11-24 09:00:00', '2026-11-25 18:00:00', 1),
-  (4, 4, 'mat-fracciones', 'en_progreso', '', 1, '2026-11-14 09:00:00', '2026-11-15 18:00:00', 1),
-  (5, 5, 'mat-porcentajes', 'disponible', '', 1, '2026-11-23 09:00:00', '2026-11-24 18:00:00', 1),
-  (6, 9, 'mat-ecuaciones', 'disponible', 'Matías, mira los ejemplos antes de la prueba del viernes.', 1, '2026-11-25 09:00:00', '2026-11-26 18:00:00', 1),
-  (7, 9, 'mat-enteros', 'en_progreso', '', 1, '2026-11-17 09:00:00', '2026-11-18 18:00:00', 1);
+  (1, 2, 'mat-ecuaciones', 'en_progreso', 'Sofía, repasa ecuaciones antes de la prueba del viernes. ¡Tú puedes!', 1, '2026-11-29 09:00:00', '2026-11-30 18:00:00', 1),
+  (2, 2, 'mat-fracciones', 'logrado', '', 1, '2026-11-14 09:00:00', '2026-11-15 18:00:00', 1),
+  (3, 4, 'mat-enteros', 'disponible', 'Camila, empieza por los ejemplos resueltos. Vas bien.', 1, '2026-12-02 09:00:00', '2026-12-03 18:00:00', 1),
+  (4, 4, 'mat-fracciones', 'en_progreso', '', 1, '2026-11-22 09:00:00', '2026-11-23 18:00:00', 1),
+  (5, 5, 'mat-porcentajes', 'disponible', '', 1, '2026-12-01 09:00:00', '2026-12-02 18:00:00', 1),
+  (6, 9, 'mat-ecuaciones', 'disponible', 'Matías, mira los ejemplos antes de la prueba del viernes.', 1, '2026-12-03 09:00:00', '2026-12-04 18:00:00', 1),
+  (7, 9, 'mat-enteros', 'en_progreso', '', 1, '2026-11-25 09:00:00', '2026-11-26 18:00:00', 1);
 
 -- intentos: 4 fila(s)
 INSERT INTO intentos (id, codigo, estudiante_id, tema_id, correctas, total, porcentaje, nota, realizado_en, origen) VALUES
-  (1, 'demo-intento-1', 2, 'mat-fracciones', 4, 5, 80, 5.5, '2026-11-11 19:00:00', 'app'),
-  (2, 'demo-intento-2', 2, 'mat-ecuaciones', 2, 5, 40, 3.0, '2026-11-24 19:00:00', 'app'),
-  (3, 'demo-intento-3', 4, 'mat-fracciones', 2, 5, 40, 3.0, '2026-11-18 19:00:00', 'app'),
-  (4, 'demo-intento-4', 9, 'mat-enteros', 2, 5, 40, 3.0, '2026-11-20 19:00:00', 'app');
+  (1, 'demo-intento-1', 2, 'mat-fracciones', 4, 5, 80, 5.5, '2026-11-19 19:00:00', 'app'),
+  (2, 'demo-intento-2', 2, 'mat-ecuaciones', 2, 5, 40, 3.0, '2026-12-02 19:00:00', 'app'),
+  (3, 'demo-intento-3', 4, 'mat-fracciones', 2, 5, 40, 3.0, '2026-11-26 19:00:00', 'app'),
+  (4, 'demo-intento-4', 9, 'mat-enteros', 2, 5, 40, 3.0, '2026-11-28 19:00:00', 'app');
 
 -- avisos: 3 fila(s)
 INSERT INTO avisos (id, codigo, curso_id, estudiante_id, autor_id, titulo, cuerpo, tipo, creado_en) VALUES
-  (1, 'demo-aviso-1', 1, NULL, 1, 'Prueba de ecuaciones el viernes 27 de noviembre', 'Estimadas familias: el viernes 27 de noviembre el 7° Básico B rendirá la prueba de ecuaciones de primer grado. En Tutor Educa dejé material de repaso desbloqueado para quienes lo necesitan. Les pido acompañar 15 minutos de estudio diario esta semana.', 'evaluacion', '2026-11-23 16:00:00'),
-  (2, 'demo-aviso-2', 1, 4, 1, 'Refuerzo de números enteros', 'Camila tiene disponible el tema Números enteros. Les sugiero practicar 15 minutos al día con ejemplos de temperaturas o pisos de un edificio. Cualquier duda, me escriben por la agenda.', 'refuerzo', '2026-11-24 12:00:00'),
-  (3, 'demo-aviso-3', 1, 2, 1, 'Sofía logró el tema de fracciones', 'Sofía obtuvo 80 % en la prueba de suma y resta de fracciones. Ahora le desbloqueé ecuaciones para reforzar antes de la evaluación. ¡Gracias por el apoyo en casa!', 'logro', '2026-11-25 11:00:00');
+  (1, 'demo-aviso-1', 1, NULL, 1, 'Prueba de ecuaciones el viernes 11 de diciembre', 'Estimadas familias: el viernes 11 de diciembre el 7° Básico B rendirá la prueba de ecuaciones de primer grado. En Tutor Educa dejé material de repaso desbloqueado para quienes lo necesitan. Les pido acompañar 15 minutos de estudio diario esta semana.', 'evaluacion', '2026-12-01 16:00:00'),
+  (2, 'demo-aviso-2', 1, 4, 1, 'Refuerzo de números enteros', 'Camila tiene disponible el tema Números enteros. Les sugiero practicar 15 minutos al día con ejemplos de temperaturas o pisos de un edificio. Cualquier duda, me escriben por la agenda.', 'refuerzo', '2026-12-02 12:00:00'),
+  (3, 'demo-aviso-3', 1, 2, 1, 'Sofía logró el tema de fracciones', 'Sofía obtuvo 80 % en la prueba de suma y resta de fracciones. Ahora le desbloqueé ecuaciones para reforzar antes de la evaluación. ¡Gracias por el apoyo en casa!', 'logro', '2026-12-03 11:00:00');
 
 -- avisos_leidos: 1 fila(s)
 INSERT INTO avisos_leidos (aviso_id, usuario_id, leido_en) VALUES
-  (1, 10, '2026-11-24 21:00:00');
+  (1, 10, '2026-12-02 21:00:00');
 
 -- asistencia_dias: 30 fila(s)
 INSERT INTO asistencia_dias (curso_id, fecha, registrado_por, registrado_en) VALUES
-  (1, '2026-10-15', 1, '2026-10-15 09:00:00'),
-  (1, '2026-10-16', 1, '2026-10-16 09:00:00'),
-  (1, '2026-10-19', 1, '2026-10-19 09:00:00'),
-  (1, '2026-10-20', 1, '2026-10-20 09:00:00'),
-  (1, '2026-10-21', 1, '2026-10-21 09:00:00'),
-  (1, '2026-10-22', 1, '2026-10-22 09:00:00'),
   (1, '2026-10-23', 1, '2026-10-23 09:00:00'),
   (1, '2026-10-26', 1, '2026-10-26 09:00:00'),
   (1, '2026-10-27', 1, '2026-10-27 09:00:00'),
@@ -574,49 +613,55 @@ INSERT INTO asistencia_dias (curso_id, fecha, registrado_por, registrado_en) VAL
   (1, '2026-11-20', 1, '2026-11-20 09:00:00'),
   (1, '2026-11-23', 1, '2026-11-23 09:00:00'),
   (1, '2026-11-24', 1, '2026-11-24 09:00:00'),
-  (1, '2026-11-25', 1, '2026-11-25 09:00:00');
+  (1, '2026-11-25', 1, '2026-11-25 09:00:00'),
+  (1, '2026-11-26', 1, '2026-11-26 09:00:00'),
+  (1, '2026-11-27', 1, '2026-11-27 09:00:00'),
+  (1, '2026-11-30', 1, '2026-11-30 09:00:00'),
+  (1, '2026-12-01', 1, '2026-12-01 09:00:00'),
+  (1, '2026-12-02', 1, '2026-12-02 09:00:00'),
+  (1, '2026-12-03', 1, '2026-12-03 09:00:00');
 
 -- asistencia: 19 fila(s)
 INSERT INTO asistencia (id, estudiante_id, fecha, estado, registrado_por, registrado_en) VALUES
-  (1, 2, '2026-10-15', 'ausente', 1, '2026-10-15 09:00:00'),
-  (2, 3, '2026-10-26', 'ausente', 1, '2026-10-26 09:00:00'),
-  (3, 3, '2026-11-10', 'justificado', 1, '2026-11-10 09:00:00'),
-  (4, 4, '2026-10-23', 'ausente', 1, '2026-10-23 09:00:00'),
-  (5, 4, '2026-11-04', 'justificado', 1, '2026-11-04 09:00:00'),
-  (6, 4, '2026-11-09', 'ausente', 1, '2026-11-09 09:00:00'),
-  (7, 4, '2026-11-19', 'justificado', 1, '2026-11-19 09:00:00'),
-  (8, 5, '2026-10-19', 'ausente', 1, '2026-10-19 09:00:00'),
-  (9, 5, '2026-11-13', 'justificado', 1, '2026-11-13 09:00:00'),
-  (10, 7, '2026-10-22', 'ausente', 1, '2026-10-22 09:00:00'),
-  (11, 7, '2026-11-06', 'justificado', 1, '2026-11-06 09:00:00'),
-  (12, 7, '2026-11-23', 'ausente', 1, '2026-11-23 09:00:00'),
-  (13, 8, '2026-11-02', 'ausente', 1, '2026-11-02 09:00:00'),
-  (14, 9, '2026-10-15', 'ausente', 1, '2026-10-15 09:00:00'),
-  (15, 9, '2026-10-30', 'justificado', 1, '2026-10-30 09:00:00'),
-  (16, 9, '2026-11-11', 'ausente', 1, '2026-11-11 09:00:00'),
-  (17, 9, '2026-11-23', 'justificado', 1, '2026-11-23 09:00:00'),
-  (18, 9, '2026-11-24', 'ausente', 1, '2026-11-24 09:00:00'),
-  (19, 9, '2026-11-25', 'justificado', 1, '2026-11-25 09:00:00');
+  (1, 2, '2026-10-23', 'ausente', 1, '2026-10-23 09:00:00'),
+  (2, 3, '2026-11-03', 'ausente', 1, '2026-11-03 09:00:00'),
+  (3, 3, '2026-11-18', 'justificado', 1, '2026-11-18 09:00:00'),
+  (4, 4, '2026-11-02', 'ausente', 1, '2026-11-02 09:00:00'),
+  (5, 4, '2026-11-12', 'justificado', 1, '2026-11-12 09:00:00'),
+  (6, 4, '2026-11-17', 'ausente', 1, '2026-11-17 09:00:00'),
+  (7, 4, '2026-11-27', 'justificado', 1, '2026-11-27 09:00:00'),
+  (8, 5, '2026-10-27', 'ausente', 1, '2026-10-27 09:00:00'),
+  (9, 5, '2026-11-23', 'justificado', 1, '2026-11-23 09:00:00'),
+  (10, 7, '2026-10-30', 'ausente', 1, '2026-10-30 09:00:00'),
+  (11, 7, '2026-11-16', 'justificado', 1, '2026-11-16 09:00:00'),
+  (12, 7, '2026-12-01', 'ausente', 1, '2026-12-01 09:00:00'),
+  (13, 8, '2026-11-10', 'ausente', 1, '2026-11-10 09:00:00'),
+  (14, 9, '2026-10-23', 'ausente', 1, '2026-10-23 09:00:00'),
+  (15, 9, '2026-11-09', 'justificado', 1, '2026-11-09 09:00:00'),
+  (16, 9, '2026-11-19', 'ausente', 1, '2026-11-19 09:00:00'),
+  (17, 9, '2026-12-01', 'justificado', 1, '2026-12-01 09:00:00'),
+  (18, 9, '2026-12-02', 'ausente', 1, '2026-12-02 09:00:00'),
+  (19, 9, '2026-12-03', 'justificado', 1, '2026-12-03 09:00:00');
 
 -- eventos: 18 fila(s)
 INSERT INTO eventos (id, codigo, colegio_id, curso_id, titulo, descripcion, tipo, fecha_inicio, fecha_fin, hay_clases, creado_por, creado_en, activo) VALUES
-  (1, 'feriado-cl-1-2026-01-01', 1, NULL, 'Año Nuevo', '', 'feriado', '2026-01-01', '2026-01-01', 0, 1, '2026-10-27 09:00:00', 1),
-  (2, 'feriado-cl-1-2026-04-03', 1, NULL, 'Viernes Santo', '', 'feriado', '2026-04-03', '2026-04-03', 0, 1, '2026-10-27 09:00:00', 1),
-  (3, 'feriado-cl-1-2026-04-04', 1, NULL, 'Sábado Santo', '', 'feriado', '2026-04-04', '2026-04-04', 0, 1, '2026-10-27 09:00:00', 1),
-  (4, 'feriado-cl-1-2026-05-01', 1, NULL, 'Día del Trabajo', '', 'feriado', '2026-05-01', '2026-05-01', 0, 1, '2026-10-27 09:00:00', 1),
-  (5, 'feriado-cl-1-2026-05-21', 1, NULL, 'Día de las Glorias Navales', '', 'feriado', '2026-05-21', '2026-05-21', 0, 1, '2026-10-27 09:00:00', 1),
-  (6, 'feriado-cl-1-2026-06-21', 1, NULL, 'Día Nacional de los Pueblos Indígenas', '', 'feriado', '2026-06-21', '2026-06-21', 0, 1, '2026-10-27 09:00:00', 1),
-  (7, 'feriado-cl-1-2026-06-29', 1, NULL, 'San Pedro y San Pablo', '', 'feriado', '2026-06-29', '2026-06-29', 0, 1, '2026-10-27 09:00:00', 1),
-  (8, 'feriado-cl-1-2026-07-16', 1, NULL, 'Virgen del Carmen', '', 'feriado', '2026-07-16', '2026-07-16', 0, 1, '2026-10-27 09:00:00', 1),
-  (9, 'feriado-cl-1-2026-08-15', 1, NULL, 'Asunción de la Virgen', '', 'feriado', '2026-08-15', '2026-08-15', 0, 1, '2026-10-27 09:00:00', 1),
-  (10, 'feriado-cl-1-2026-09-18', 1, NULL, 'Independencia Nacional', '', 'feriado', '2026-09-18', '2026-09-18', 0, 1, '2026-10-27 09:00:00', 1),
-  (11, 'feriado-cl-1-2026-09-19', 1, NULL, 'Día de las Glorias del Ejército', '', 'feriado', '2026-09-19', '2026-09-19', 0, 1, '2026-10-27 09:00:00', 1),
-  (12, 'feriado-cl-1-2026-10-12', 1, NULL, 'Encuentro de Dos Mundos', '', 'feriado', '2026-10-12', '2026-10-12', 0, 1, '2026-10-27 09:00:00', 1),
-  (13, 'feriado-cl-1-2026-10-31', 1, NULL, 'Día de las Iglesias Evangélicas', '', 'feriado', '2026-10-31', '2026-10-31', 0, 1, '2026-10-27 09:00:00', 1),
-  (14, 'feriado-cl-1-2026-11-01', 1, NULL, 'Día de Todos los Santos', '', 'feriado', '2026-11-01', '2026-11-01', 0, 1, '2026-10-27 09:00:00', 1),
-  (15, 'feriado-cl-1-2026-12-08', 1, NULL, 'Inmaculada Concepción', '', 'feriado', '2026-12-08', '2026-12-08', 0, 1, '2026-10-27 09:00:00', 1),
-  (16, 'feriado-cl-1-2026-12-25', 1, NULL, 'Navidad', '', 'feriado', '2026-12-25', '2026-12-25', 0, 1, '2026-10-27 09:00:00', 1),
-  (17, 'demo-evento-1', 1, 1, 'Prueba de ecuaciones de primer grado', 'Traer calculadora y regla.', 'evaluacion', '2026-11-27', '2026-11-27', 1, 1, '2026-10-27 09:00:00', 1),
-  (18, 'demo-evento-2', 1, 1, 'Reunión de apoderados', 'En la sala del curso, a las 18:30.', 'reunion', '2026-12-07', '2026-12-07', 1, 1, '2026-10-27 09:00:00', 1);
+  (1, 'feriado-cl-1-2026-01-01', 1, NULL, 'Año Nuevo', '', 'feriado', '2026-01-01', '2026-01-01', 0, 1, '2026-11-04 09:00:00', 1),
+  (2, 'feriado-cl-1-2026-04-03', 1, NULL, 'Viernes Santo', '', 'feriado', '2026-04-03', '2026-04-03', 0, 1, '2026-11-04 09:00:00', 1),
+  (3, 'feriado-cl-1-2026-04-04', 1, NULL, 'Sábado Santo', '', 'feriado', '2026-04-04', '2026-04-04', 0, 1, '2026-11-04 09:00:00', 1),
+  (4, 'feriado-cl-1-2026-05-01', 1, NULL, 'Día del Trabajo', '', 'feriado', '2026-05-01', '2026-05-01', 0, 1, '2026-11-04 09:00:00', 1),
+  (5, 'feriado-cl-1-2026-05-21', 1, NULL, 'Día de las Glorias Navales', '', 'feriado', '2026-05-21', '2026-05-21', 0, 1, '2026-11-04 09:00:00', 1),
+  (6, 'feriado-cl-1-2026-06-21', 1, NULL, 'Día Nacional de los Pueblos Indígenas', '', 'feriado', '2026-06-21', '2026-06-21', 0, 1, '2026-11-04 09:00:00', 1),
+  (7, 'feriado-cl-1-2026-06-29', 1, NULL, 'San Pedro y San Pablo', '', 'feriado', '2026-06-29', '2026-06-29', 0, 1, '2026-11-04 09:00:00', 1),
+  (8, 'feriado-cl-1-2026-07-16', 1, NULL, 'Virgen del Carmen', '', 'feriado', '2026-07-16', '2026-07-16', 0, 1, '2026-11-04 09:00:00', 1),
+  (9, 'feriado-cl-1-2026-08-15', 1, NULL, 'Asunción de la Virgen', '', 'feriado', '2026-08-15', '2026-08-15', 0, 1, '2026-11-04 09:00:00', 1),
+  (10, 'feriado-cl-1-2026-09-18', 1, NULL, 'Independencia Nacional', '', 'feriado', '2026-09-18', '2026-09-18', 0, 1, '2026-11-04 09:00:00', 1),
+  (11, 'feriado-cl-1-2026-09-19', 1, NULL, 'Día de las Glorias del Ejército', '', 'feriado', '2026-09-19', '2026-09-19', 0, 1, '2026-11-04 09:00:00', 1),
+  (12, 'feriado-cl-1-2026-10-12', 1, NULL, 'Encuentro de Dos Mundos', '', 'feriado', '2026-10-12', '2026-10-12', 0, 1, '2026-11-04 09:00:00', 1),
+  (13, 'feriado-cl-1-2026-10-31', 1, NULL, 'Día de las Iglesias Evangélicas', '', 'feriado', '2026-10-31', '2026-10-31', 0, 1, '2026-11-04 09:00:00', 1),
+  (14, 'feriado-cl-1-2026-11-01', 1, NULL, 'Día de Todos los Santos', '', 'feriado', '2026-11-01', '2026-11-01', 0, 1, '2026-11-04 09:00:00', 1),
+  (15, 'feriado-cl-1-2026-12-08', 1, NULL, 'Inmaculada Concepción', '', 'feriado', '2026-12-08', '2026-12-08', 0, 1, '2026-11-04 09:00:00', 1),
+  (16, 'feriado-cl-1-2026-12-25', 1, NULL, 'Navidad', '', 'feriado', '2026-12-25', '2026-12-25', 0, 1, '2026-11-04 09:00:00', 1),
+  (17, 'demo-evento-1', 1, 1, 'Prueba de ecuaciones de primer grado', 'Traer calculadora y regla.', 'evaluacion', '2026-12-11', '2026-12-11', 1, 1, '2026-11-04 09:00:00', 1),
+  (18, 'demo-evento-2', 1, 1, 'Reunión de apoderados', 'En la sala del curso, a las 18:30.', 'reunion', '2026-12-14', '2026-12-14', 1, 1, '2026-11-04 09:00:00', 1);
 
 SET FOREIGN_KEY_CHECKS = 1;

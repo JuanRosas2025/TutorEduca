@@ -122,7 +122,7 @@ prueba o un aviso (`POST /cambios`, tipo `error_app`).
 | Qué | Dónde |
 |---|---|
 | Captura en el teléfono | `services/registro_errores.py` (Python puro) y `controladores/errores.py` (Kivy) |
-| Tabla en el servidor | `errores_app` (migración para una base existente: `database/migracion_errores.sql`) |
+| Tabla en el servidor | `errores_app` |
 | Lista para administradores | `GET /admin/errores?colegio_id=&dias=30`, agrupada por causa; también en el panel web, pestaña **Errores** |
 
 Qué se guarda: fecha y hora, versión de la app, plataforma, pantalla, tipo de error, mensaje limpio y una traza resumida
@@ -160,22 +160,19 @@ python -m backend.crear_colegio --listar
 python -m backend.crear_colegio --suspender 2               # y --reactivar 2
 ```
 
-### Actualizar una base MySQL antigua
+### La base se crea completa desde el inicio (sin migraciones)
+
+Desde la 0.9 no hay archivos de migración: una instalación nueva se crea con **un solo archivo**,
+`database/tutor_educa_produccion.sql`, que trae todas las tablas, columnas e índices y la materia (sin cuentas). Si el
+esquema cambia, se regenera con `python herramientas/generar_sql_mysql.py --produccion` (una prueba comprueba que el
+archivo entregado está al día). **Antes de abrir el servidor a personas, corre la revisión previa:**
 
 ```bash
-python herramientas/generar_sql_mysql.py --migracion         # 0.3 -> colegios            (database/migracion_colegios.sql)
-python herramientas/generar_sql_mysql.py --migracion-roles   # + administradores e invitaciones (database/migracion_roles.sql)
-```
-Haz un respaldo, cambia `NOMBRE DE TU COLEGIO` en el primero y ejecuta cada archivo UNA vez, en ese orden (si ya tienes
-colegios, solo el segundo). Más detalle del primero:
-
-```bash
-python herramientas/generar_sql_mysql.py --migracion       # genera database/migracion_colegios.sql
-# 1) respaldo de la base  2) cambia 'NOMBRE DE TU COLEGIO' dentro del archivo  3) ejecútalo UNA vez:
-mysql -u root -p < database/migracion_colegios.sql
+python -m backend.revisar        # en Docker: docker compose exec api python -m backend.revisar
 ```
 
-Crea la tabla, agrega `colegio_id`, crea tu colegio y le asigna todas las cuentas y cursos existentes. Las bases SQLite
+Comprueba que la base tiene todas las tablas y columnas, que hay un superadministrador, la IA, los contactos de alerta,
+el correo y te recuerda lo que solo una persona puede verificar (límites de gasto, respaldos, firewall). Las bases SQLite
 (teléfono y demostración) se actualizan solas al abrir la app.
 
 ## Probarlo en tu PC (modo desarrollo)
@@ -302,7 +299,6 @@ Las demás tienen valores por defecto razonables: `TUTOR_MINUTOS_ACCESO`,
 |---|---|
 | Reglas (domingo nunca, sábado opcional, feriados, porcentaje) | `services/calendario.py` (Python puro: lo usan la app, el servidor y las pruebas) |
 | Tablas | `asistencia_dias` (días con lista), `asistencia` (solo los ausentes), `eventos`, y `cursos.clases_sabado` |
-| Migración para una base MySQL existente | `database/migracion_calendario.sql` (ejecutar una vez; SQLite se actualiza sola) |
 | Cambios que manda la app (`POST /cambios`) | `asistencia_dia`, `evento`, `evento_baja`, `curso_sabado` (solo la docente del curso; el servidor vuelve a validar las reglas) |
 | Administración (`/admin/...`) | `GET/POST /admin/eventos`, `DELETE /admin/eventos/{id}`, `POST /admin/eventos/feriados` (`{"anio": 2027}`, repetible), y `clases_sabado` en `PATCH /admin/cursos/{id}` |
 | Panel web | pestaña **Calendario** y casilla «clases los sábados» al editar un curso |
@@ -322,7 +318,6 @@ se corrija. Código: `backend/reloj.py`.
 
 | Qué | Dónde |
 |---|---|
-| Migración para una base MySQL existente | `database/migracion_reloj.sql` (ejecutar una vez, después de `migracion_calendario.sql`) |
 | Estado del reloj (administradores) | `GET /admin/servidor/hora`; también se ve en el panel, pestaña **Calendario** |
 | Confirmar la hora (solo superadministrador) | `POST /admin/servidor/hora/confirmar`: para cuando el reloj estaba adelantado, ya se corrigió y la marca quedó en el futuro |
 | En la instalación | activar la sincronización automática de hora (`timedatectl` → «System clock synchronized: yes») |
@@ -332,7 +327,7 @@ se corrija. Código: `backend/reloj.py`.
 | Qué | Dónde |
 |---|---|
 | Preguntas, validación y limpieza (Python puro) | `services/opinion.py` (la usan la app y el servidor) |
-| Tabla | `opiniones` (solo en el servidor). **Base MySQL existente: `database/migracion_opiniones.sql`**; una instalación nueva con `tutor_educa_produccion.sql` ya la trae |
+| Tabla | `opiniones` (solo en el servidor). viene en `tutor_educa_produccion.sql` |
 | Enviar (**pública, sin cuenta**) | `POST /opiniones`: validada de nuevo en el servidor, límite por IP (`TUTOR_OPINIONES_POR_HORA`) y en total, tope de 5.000 guardadas, y repetir el mismo código no duplica |
 | Leer y borrar (solo superadministrador) | `GET /admin/opiniones`, `DELETE /admin/opiniones/{id}`; en el panel, pestaña **Opiniones** (resumen, tabla y «Descargar CSV» seguro para Excel) |
 | En la app | botón «Enviar mi opinión» en los tres perfiles. Sin internet queda guardada en el teléfono y se envía sola; la dirección es `app.opiniones_url` de `config.json` (o la del servidor del colegio si usa el motor http) |

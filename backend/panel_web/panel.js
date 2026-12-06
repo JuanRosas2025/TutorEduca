@@ -20,7 +20,7 @@
 
   const estado = { sesion: null, pagina: "personas", colegios: [], colegioId: null, cursos: [], personas: [],
                    docentes: [], filtros: { rol: "", buscar: "", curso: "" }, cargando: false, error: "",
-                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null, opiniones: null,
+                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null, opiniones: null, alertas: null, contactos: null, iaEstado: null, admins: [],
                    eventosAnio: new Date().getFullYear() };
 
   // ======================================================================================================
@@ -371,6 +371,14 @@
         pedir("GET", `/admin/usuarios${consulta({ limite: LIMITE_PERSONAS })}`)]);
     } else if (estado.pagina === "opiniones") {
       estado.opiniones = await pedir("GET", "/admin/opiniones");
+    } else if (estado.pagina === "alertas") {
+      [estado.contactos, estado.admins, estado.iaEstado] = await Promise.all([
+        pedir("GET", `/admin/alertas/contactos${consulta()}`),
+        pedir("GET", `/admin/usuarios${consulta({ rol: "admin", limite: LIMITE_PERSONAS })}`),
+        esSuper() ? pedir("GET", "/admin/ia") : Promise.resolve(null)]);
+      // Solo los dos adultos designados pueden leer las alertas: para el resto la lista llega vacía y con un aviso.
+      try { estado.alertas = await pedir("GET", `/admin/alertas${consulta()}`); }
+      catch (e) { if (e.codigo === 403) estado.alertas = { prohibido: true, items: [], pendientes: 0 }; else throw e; }
     } else if (estado.pagina === "calendario") {
       [estado.cursos, estado.eventos, estado.reloj] = await Promise.all([
         pedir("GET", `/admin/cursos${consulta()}`),
@@ -425,7 +433,8 @@
   function dibujar() {
     if (!estado.sesion) return;
     const u = estado.sesion.usuario;
-    const paginas = [["personas", "Personas"], ["cursos", "Cursos"], ["calendario", "Calendario"], ["errores", "Errores"]];
+    const paginas = [["personas", "Personas"], ["cursos", "Cursos"], ["calendario", "Calendario"], ["alertas", "Alertas"],
+                     ["errores", "Errores"]];
     if (esSuper()) paginas.push(["opiniones", "Opiniones"], ["colegios", "Colegios"]);
 
     let selectorColegio = null;
@@ -455,6 +464,7 @@
       contenido = h("p", { clase: "vacio" }, "Aún no hay colegios activos. Crea uno en la sección Colegios.");
     else if (estado.pagina === "calendario") contenido = vistaCalendario();
     else if (estado.pagina === "opiniones") contenido = vistaOpiniones();
+    else if (estado.pagina === "alertas") contenido = vistaAlertas();
     else contenido = estado.pagina === "cursos" ? vistaCursos() : vistaPersonas();
     RAIZ.replaceChildren(cabecera, menu, h("main", {}, contenido));
   }
@@ -923,6 +933,101 @@
       h("p", { clase: "nota" }, "Resultados de la mini encuesta que se envía desde la app (no pide cuenta). "
         + "Lo que escriben las personas se muestra como texto, nunca como código."),
       resumen, tabla);
+  }
+
+  // ======================================================================================================
+  // Alertas del tutor de IA: contactos del colegio, bandeja y interruptor de la IA
+  // ======================================================================================================
+  const NIVELES_ALERTA = { grave: "Grave", revisar: "Para revisar" };
+
+  function guardarContactos(principal, respaldo) {
+    return async () => {
+      const cuerpo = { principal_id: Number(principal.value), respaldo_id: Number(respaldo.value) };
+      if (esSuper()) cuerpo.colegio_id = estado.colegioId;
+      try {
+        await pedir("PUT", "/admin/alertas/contactos", cuerpo);
+        avisar("Contactos guardados.", "exito");
+        await ir("alertas");
+      } catch (fallo) { avisar(fallo.message, "error"); }
+    };
+  }
+
+  async function cambiarInterruptor(apagar) {
+    try {
+      await pedir("POST", "/admin/ia/interruptor", { apagada: apagar });
+      avisar(apagar ? "Tutor de IA apagado." : "Tutor de IA encendido.", "exito");
+      await ir("alertas");
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  async function abrirAlerta(alerta) {
+    let d;
+    try { d = await pedir("GET", `/admin/alertas/${alerta.id}`); }
+    catch (fallo) { avisar(fallo.message, "error"); return; }
+    const ventana = modal(`Alerta del ${fechaCorta(d.creada_en)}`, h("div", { clase: "formulario", id: "detalle-alerta" },
+      h("p", { clase: "nota" }, "Esto NO es una acusación: es una señal para que un adulto capacitado lo revise. Si no queda claro, "
+        + "converse con el estudiante con tacto. La decisión de denunciar es del colegio (Carabineros, PDI o Fiscalía; "
+        + "Fono Niños de Carabineros: 147)."),
+      h("p", {}, h("strong", {}, "Lo que escribió: "), h("span", { id: "extracto-alerta" }, d.extracto || "—")),
+      h("p", { clase: "nota" }, `Nivel: ${NIVELES_ALERTA[d.nivel] || d.nivel} · Detectada por: ${d.origen === "filtro" ? "filtro de seguridad" : "el tutor"}`
+        + ` · Estudiante n.º ${d.estudiante_id}`),
+      h("p", { clase: "nota" }, "Quién la abrió: " + (d.accesos.map((a) => `${a.nombre} (${a.accion === "recibido" ? "confirmó" : "abrió"}, ${a.en})`).join(" · ") || "—"))), []);
+    const botones = h("div", { clase: "modal-botones" }, botonCerrar(ventana),
+      d.recibida_en ? null : h("button", { clase: "boton", type: "button", id: "confirmar-alerta", alClick: async () => {
+        try {
+          await pedir("POST", `/admin/alertas/${alerta.id}/recibido`);
+          ventana.cerrar();
+          avisar("Alerta confirmada como recibida.", "exito");
+          await ir("alertas");
+        } catch (fallo) { avisar(fallo.message, "error"); }
+      } }, "Recibido"));
+    ventana.caja.querySelector(".formulario").append(botones);
+  }
+
+  function vistaAlertas() {
+    const c = estado.contactos, datos = estado.alertas, ia = estado.iaEstado;
+    const opciones = (actual) => [h("option", { value: "" }, "Elegir…"),
+      estado.admins.filter((a) => a.activo).map((a) => h("option", { value: a.id, selected: actual && a.id === actual.usuario_id }, a.nombre))];
+    const principal = h("select", { id: "contacto-principal" }, opciones(c.principal));
+    const respaldo = h("select", { id: "contacto-respaldo" }, opciones(c.respaldo));
+    const tarjetaContactos = h("div", { clase: "formulario", id: "contactos-alerta" },
+      h("h3", {}, "Adultos que reciben las alertas"),
+      h("p", { clase: "nota" }, c.completo ? "El colegio ya designó a sus dos contactos."
+        : "Falta designar a los dos contactos. Es requisito para activar el chat de IA en producción."),
+      h("label", {}, "Contacto principal (por ejemplo, encargado/a de convivencia)", principal),
+      h("label", {}, "Contacto de respaldo (por ejemplo, dirección)", respaldo),
+      h("button", { clase: "boton", type: "button", id: "guardar-contactos", alClick: () => guardarContactos(principal, respaldo)() }, "Guardar contactos"));
+    let interruptor = null;
+    if (ia) {
+      interruptor = h("div", { clase: "resumen", id: "estado-ia" },
+        h("p", {}, "Tutor de IA: ", h("strong", {}, ia.funcionando ? "funcionando" : "apagado o sin clave"),
+          ` · modelo ${ia.modelo} · tope diario por persona: ${ia.cuota_diaria} · correo de alertas: ${ia.correo_configurado ? "sí" : "no"}`),
+        h("button", { clase: ia.apagada_desde_panel ? "boton" : "boton peligro", type: "button", id: "interruptor-ia",
+          alClick: () => cambiarInterruptor(!ia.apagada_desde_panel) }, ia.apagada_desde_panel ? "Encender el tutor de IA" : "Apagar el tutor de IA"));
+    }
+    let bandeja;
+    if (datos.prohibido) {
+      bandeja = h("p", { clase: "vacio", id: "alertas-restringidas" },
+        "Solo los dos adultos designados por el colegio pueden ver las alertas.");
+    } else if (!datos.items.length) {
+      bandeja = h("p", { clase: "vacio" }, "No hay alertas. ¡Buenas noticias!");
+    } else {
+      bandeja = h("table", { clase: "tabla" },
+        h("thead", {}, h("tr", {}, ["Fecha", "Nivel", "Estado", "Acciones"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", {}, datos.items.map((a) => h("tr", { "data-alerta": a.id },
+          h("td", { "data-etiqueta": "Fecha" }, a.creada_en),
+          h("td", { "data-etiqueta": "Nivel" }, NIVELES_ALERTA[a.nivel] || a.nivel),
+          h("td", { "data-etiqueta": "Estado" }, h("span", { clase: a.recibida ? "insignia ok" : "insignia falta" },
+            a.recibida ? "Recibida" : (a.escalada ? "Sin confirmar (escalada)" : "Pendiente"))),
+          h("td", { "data-etiqueta": "Acciones" }, h("button", { clase: "boton contorno chico", type: "button",
+            "data-accion": "abrir-alerta", alClick: () => abrirAlerta(a) }, "Abrir"))))));
+    }
+    return h("div", { clase: "formulario" },
+      h("div", { clase: "barra" }, h("h2", {}, "Alertas"),
+        h("span", { id: "alertas-pendientes" }, datos.prohibido ? "" : `${datos.pendientes} pendiente${datos.pendientes === 1 ? "" : "s"}`)),
+      h("p", { clase: "nota" }, "El tutor de IA avisa aquí cuando un estudiante cuenta algo que podría ser una vulneración de derechos. "
+        + "Solo se guarda un extracto corto, y queda registro de quién abre cada alerta."),
+      interruptor, tarjetaContactos, bandeja);
   }
 
   // ======================================================================================================

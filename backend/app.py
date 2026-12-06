@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend import VERSION
 from backend.ajustes import Ajustes
+from backend.alertas import Alertas
 from backend.cuentas import MENSAJE_CODIGO, Cuentas, ErrorAlta
 from backend.ia import ErrorUsoIA, ServicioIAServidor
 from backend.panel import montar_panel
@@ -166,6 +167,19 @@ class MensajeIA(BaseModel):
 class ChatIn(BaseModel):
     sistema: str = Field(min_length=1, max_length=12_000)
     mensajes: list[MensajeIA] = Field(min_length=1, max_length=20)
+    curso: str = Field(default="", max_length=60)           # contexto de la sesión para el prompt del tutor
+    asignatura: str = Field(default="", max_length=60)
+    tema: str = Field(default="", max_length=80)
+
+
+class ContactosIn(Estricto):
+    colegio_id: int | None = None
+    principal_id: int
+    respaldo_id: int
+
+
+class InterruptorIn(Estricto):
+    apagada: bool
 
 
 def _error(codigo: int, mensaje: str, espera: int = 0) -> HTTPException:
@@ -365,12 +379,14 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
     @app.post("/ia/chat")
     def chat(datos: ChatIn, usuario: Usuario = Depends(usuario_actual)):
         try:
-            texto = ia.responder(usuario, datos.sistema, [m.model_dump() for m in datos.mensajes])
+            contexto = {"curso": datos.curso, "asignatura": datos.asignatura, "tema": datos.tema}
+            texto = ia.responder(usuario, datos.sistema, [m.model_dump() for m in datos.mensajes], servidor(), contexto)
         except ErrorUsoIA as error:
             raise _error(error.codigo, str(error), error.espera)
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
         auditoria.info("ia usuario=%s", usuario.id)
         return {"texto": texto}
-
 
     # --- Administración de colegios, cuentas y cursos ---------------------------------------------------
     def administrador(usuario: Usuario = Depends(usuario_actual)) -> Usuario:
@@ -396,6 +412,66 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
             raise _error(503, "El servidor no puede conectarse a la base de datos.")
         auditoria.info("cuentas ok actor=%s accion=%s", actor.id, accion)       # nunca se registran los códigos
         return resultado
+
+    # --- Interruptor de la IA (solo superadmin) ------------------------------------------------------
+    @app.get("/admin/ia")
+    def admin_ia_estado(actor: Usuario = Depends(administrador)):
+        _exigir_super(actor, "ia.estado")
+        try:
+            apagada = servidor().ia_apagada()
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        return {"disponible": ia.disponible, "activada_por_ajustes": ajustes.ia_activada, "apagada_desde_panel": apagada,
+                "funcionando": ia.disponible and ajustes.ia_activada and not apagada, "modelo": ajustes.ia_modelo,
+                "cuota_diaria": ajustes.ia_cuota_diaria, "tope_mensual_colegio": ajustes.ia_tope_mensual_colegio,
+                "correo_configurado": ia.correo.activo}
+
+    @app.post("/admin/ia/interruptor")
+    def admin_ia_interruptor(datos: InterruptorIn, actor: Usuario = Depends(administrador)):
+        """Apaga o enciende la IA al instante, sin reiniciar el servidor (por si el gasto se descontrola)."""
+        _exigir_super(actor, "ia.interruptor")
+        try:
+            servidor().fijar_ia_apagada(datos.apagada)
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        auditoria.warning("ia interruptor actor=%s apagada=%s", actor.id, datos.apagada)
+        return {"apagada_desde_panel": datos.apagada}
+
+    # --- Alertas por posible vulneración de derechos y sus contactos ---------------------------------------
+    def gestionar_alertas(actor: Usuario, accion: str, funcion):
+        try:
+            resultado = funcion(Alertas(servidor(), ia))
+        except ErrorPermiso as error:
+            auditoria.warning("alertas denegado actor=%s accion=%s", actor.id, accion)
+            raise _error(403, str(error))
+        except ErrorDatos as error:
+            raise _error(422, str(error))
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        auditoria.info("alertas ok actor=%s accion=%s", actor.id, accion)
+        return resultado
+
+    @app.get("/admin/alertas/contactos")
+    def alertas_contactos(colegio_id: int | None = None, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "contactos.ver", lambda a: a.ver_contactos(actor, colegio_id))
+
+    @app.put("/admin/alertas/contactos")
+    def alertas_fijar_contactos(datos: ContactosIn, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "contactos.fijar", lambda a: a.fijar_contactos(
+            actor, datos.colegio_id, datos.principal_id, datos.respaldo_id))
+
+    @app.get("/admin/alertas")
+    def alertas_listar(colegio_id: int | None = None, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "alertas.listar", lambda a: a.listar(actor, colegio_id))
+
+    @app.get("/admin/alertas/{alerta_id}")
+    def alertas_abrir(alerta_id: int, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "alertas.abrir", lambda a: a.abrir(actor, alerta_id))
+
+    @app.post("/admin/alertas/{alerta_id}/recibido")
+    def alertas_confirmar(alerta_id: int, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "alertas.confirmar", lambda a: a.confirmar(actor, alerta_id))
+
 
     # --- Opiniones: mini encuesta ---------------------------------------------------------------------
     @app.post("/opiniones", status_code=201)

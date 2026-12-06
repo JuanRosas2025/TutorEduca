@@ -1,6 +1,6 @@
 -- ===============================================================
 -- Tutor Educa: base de datos para MySQL / MariaDB (PRODUCCIÓN)
--- Generado el 26-11-2026 con herramientas/generar_sql_mysql.py
+-- Generado el 04-12-2026 con herramientas/generar_sql_mysql.py
 --
 -- Solo crea las tablas que falten y carga la materia. Las cuentas se crean con:
 --     python -m backend.crear_usuario ...
@@ -251,6 +251,47 @@ CREATE TABLE IF NOT EXISTS opiniones (
   cambiar TEXT,
   quien VARCHAR(120)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Mini encuesta de opinión: se envía desde la app sin necesidad de tener cuenta. 1 a 5 en facil y util';
+
+CREATE TABLE IF NOT EXISTS contactos_alerta (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  orden INT NOT NULL,
+  usuario_id INT NOT NULL,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id),
+  FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Adultos del colegio que reciben las alertas del tutor de IA. orden 1 = principal, 2 = respaldo';
+
+CREATE TABLE IF NOT EXISTS alertas_ia (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  nivel ENUM('grave', 'revisar') NOT NULL DEFAULT 'revisar',
+  origen ENUM('filtro', 'modelo') NOT NULL DEFAULT 'filtro',
+  extracto TEXT,
+  creada_en DATETIME NOT NULL,
+  recibida_por INT,
+  recibida_en DATETIME,
+  escalada_en DATETIME,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Alertas del tutor de IA por una posible vulneracion de derechos. Solo el extracto, nunca la conversacion';
+
+CREATE TABLE IF NOT EXISTS alertas_ia_accesos (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  alerta_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  accion ENUM('abrio', 'recibido') NOT NULL,
+  en DATETIME NOT NULL,
+  FOREIGN KEY (alerta_id) REFERENCES alertas_ia(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Registro de quien abrio o confirmo cada alerta';
+
+CREATE TABLE IF NOT EXISTS uso_ia (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  colegio_id INT NOT NULL,
+  mes VARCHAR(7) NOT NULL,
+  mensajes INT NOT NULL DEFAULT 0,
+  tokens INT NOT NULL DEFAULT 0,
+  FOREIGN KEY (colegio_id) REFERENCES colegios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Uso mensual del tutor de IA por colegio (mensajes y tokens estimados de entrada y salida)';
 
 CREATE TABLE IF NOT EXISTS estado_servidor (
   clave VARCHAR(40) NOT NULL PRIMARY KEY,

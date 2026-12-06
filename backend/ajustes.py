@@ -37,10 +37,22 @@ class Ajustes:
     carpeta_datos: Path = Path("datos_backend")
     # IA
     ia_api_key: str = ""
-    ia_modelo: str = "claude-haiku-4-5-20251001"
-    ia_max_tokens: int = 700
-    ia_cuota_diaria: int = 40                    # mensajes de IA por persona por día
+    ia_modelo: str = "claude-haiku-5-5"
+    ia_max_tokens: int = 300                     # respuesta corta: ahorra plata y calza con el prompt (máx. ~120 palabras)
+    ia_cuota_diaria: int = 15                    # mensajes de IA por persona por día
     ia_por_minuto: int = 6
+    ia_activada: bool = True                     # interruptor general (también se apaga desde el panel, sin reiniciar)
+    ia_tope_mensual_colegio: int = 40_000_000    # tokens estimados (entrada + salida) por colegio al mes
+    ia_largo_mensaje: int = 500                  # caracteres máximos de lo que escribe el estudiante
+    ia_mensajes_historial: int = 6               # cuántos mensajes del historial se reenvían a la IA
+    ia_rechazos_por_dia: int = 5                 # preguntas fuera de tema tras las cuales se bloquea el chat por el día
+    ia_exigir_contactos: bool | None = None      # None = solo en producción (el colegio debe tener 2 contactos de alerta)
+    ia_horas_escalar: int = 4                    # horas sin confirmar una alerta antes de escalarla al contacto de respaldo
+    smtp_servidor: str = ""                      # correo de alertas (opcional): sin esto las alertas solo van al panel
+    smtp_puerto: int = 587
+    smtp_usuario: str = ""
+    smtp_clave: str = ""
+    smtp_remitente: str = ""
     # Protección del ingreso
     login_max_fallos: int = 5                    # por correo, dentro de la ventana
     login_max_fallos_ip: int = 30                # por dirección IP
@@ -53,6 +65,10 @@ class Ajustes:
     @property
     def es_produccion(self) -> bool:
         return self.entorno == "produccion"
+
+    @property
+    def exigir_contactos_ia(self) -> bool:
+        return self.es_produccion if self.ia_exigir_contactos is None else self.ia_exigir_contactos
 
     # ------------------------------------------------------------------
     @classmethod
@@ -74,9 +90,22 @@ class Ajustes:
             dias_renovacion=_entero(env, "TUTOR_DIAS_RENOVACION", 30),
             ia_api_key=(env.get("TUTOR_IA_API_KEY") or env.get("ANTHROPIC_API_KEY") or "").strip(),
             ia_modelo=env.get("TUTOR_IA_MODELO", cls.ia_modelo),
-            ia_max_tokens=_entero(env, "TUTOR_IA_MAX_TOKENS", 700),
-            ia_cuota_diaria=_entero(env, "TUTOR_IA_CUOTA_DIARIA", 40),
+            ia_max_tokens=_entero(env, "TUTOR_IA_MAX_TOKENS", 300),
+            ia_cuota_diaria=_entero(env, "TUTOR_IA_CUOTA_DIARIA", 15),
             ia_por_minuto=_entero(env, "TUTOR_IA_POR_MINUTO", 6),
+            ia_activada=(env.get("TUTOR_IA_ACTIVADA", "1") != "0"),
+            ia_tope_mensual_colegio=_entero(env, "TUTOR_IA_TOPE_MENSUAL", 40_000_000),
+            ia_largo_mensaje=_entero(env, "TUTOR_IA_LARGO_MENSAJE", 500),
+            ia_mensajes_historial=_entero(env, "TUTOR_IA_MENSAJES_HISTORIAL", 6),
+            ia_rechazos_por_dia=_entero(env, "TUTOR_IA_RECHAZOS_POR_DIA", 5),
+            ia_exigir_contactos=(None if "TUTOR_IA_EXIGIR_CONTACTOS" not in env
+                                 else env.get("TUTOR_IA_EXIGIR_CONTACTOS") != "0"),
+            ia_horas_escalar=_entero(env, "TUTOR_ALERTAS_HORAS_ESCALAR", 4),
+            smtp_servidor=(env.get("TUTOR_SMTP_SERVIDOR") or "").strip(),
+            smtp_puerto=_entero(env, "TUTOR_SMTP_PUERTO", 587),
+            smtp_usuario=(env.get("TUTOR_SMTP_USUARIO") or "").strip(),
+            smtp_clave=env.get("TUTOR_SMTP_CLAVE", ""),
+            smtp_remitente=(env.get("TUTOR_SMTP_REMITENTE") or "").strip(),
             confiar_proxy=(env.get("TUTOR_CONFIAR_PROXY", "0") == "1"),
             panel_activo=(env.get("TUTOR_PANEL", "1") != "0"),
             opiniones_por_hora=_entero(env, "TUTOR_OPINIONES_POR_HORA", 8))
