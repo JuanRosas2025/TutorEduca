@@ -1,13 +1,13 @@
 {
   "servidor": {
-    "motor": "http",
+    "motor": "auto",
     "host": "127.0.0.1",
     "puerto": 3306,
     "usuario": "root",
     "clave": "",
     "base_datos": "tutor_educa",
     "tiempo_espera": 3,
-    "url": "https://54-20-186-238.sslip.io",
+    "url": "",
     "tiempo_http": 10
   },
   "ia": {
@@ -19,7 +19,6 @@
     "tiempo_espera": 40
   },
   "app": {
-    "opiniones_url": "https://54-20-186-238.sslip.io",
     "carpeta_datos": "",
     "intervalo_sincronizacion": 15,
     "diagnostico": false,

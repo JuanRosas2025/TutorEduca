@@ -17,6 +17,7 @@ from kivy.uix.widget import Widget
 
 from models.modelos import EscalaNotas, EstadoRefuerzo
 from services import calendario
+from services.textos import inclusivo
 from views.calendario_vista import CalendarioMes, lista_eventos, tarjeta_asistencia
 from views.opinion_screen import boton_opinion
 from views.componentes import (Avatar, BarraProgreso, Boton, CajaNota, Chip, Columna, EstadoVacio, Etiqueta, Fila,
@@ -200,10 +201,10 @@ class PantallaApoderado(PantallaConPestanas):
         ficha = self.ficha
         nombre = ficha.estudiante.primer_nombre
         activos = [r for r in ficha.refuerzos_activos if r.tema]
-        c.add_widget(Texto(f"Temas que la docente desbloqueó para {nombre}, con ideas simples para acompañar "
+        c.add_widget(Texto(f"Temas de refuerzo desbloqueados para {nombre}, con ideas simples para acompañar "
                             "desde la casa.", tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
         if not activos:
-            c.add_widget(EstadoVacio("book-open", "Sin temas de refuerzo", f"Cuando la docente desbloquee un "
+            c.add_widget(EstadoVacio("book-open", "Sin temas de refuerzo", f"Cuando se desbloquee un "
                                         f"tema para {nombre}, aparecerá aquí.", tinta=self.ACENTO))
             return
         for refuerzo in activos:
@@ -226,7 +227,7 @@ class PantallaApoderado(PantallaConPestanas):
                 texto = "Aún no rinde la prueba de este tema."
             tarjeta.add_widget(Texto(texto, tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
             if refuerzo.mensaje:
-                tarjeta.add_widget(CajaNota("Mensaje de la docente", refuerzo.mensaje, icono="message-circle",
+                tarjeta.add_widget(CajaNota(f"Mensaje de {self.app.datos.nombre_de(refuerzo.desbloqueado_por) or 'su docente'}", refuerzo.mensaje, icono="message-circle",
                                             tinta=Paleta.TINTA_SUAVE, fondo=Paleta.PAPEL))
             tarjeta.add_widget(CajaNota("Cómo apoyar en casa", tema.consejo_apoderado, icono="heart-handshake",
                                         tinta=self.ACENTO))
@@ -239,9 +240,9 @@ class PantallaApoderado(PantallaConPestanas):
     # ------------------------------------------------------------------
     def pestana_avisos(self, c) -> None:
         if not self.avisos:
-            c.add_widget(EstadoVacio("bell", "Sin avisos", "Aquí verás los mensajes de la docente.", tinta=self.ACENTO))
+            c.add_widget(EstadoVacio("bell", "Sin avisos", "Aquí verás los avisos del curso y del colegio.", tinta=self.ACENTO))
             return
-        c.add_widget(Texto("Toca un aviso para leerlo y confirma con «Recibido» para que la docente sepa que lo viste.",
+        c.add_widget(Texto("Toca un aviso para leerlo y confirma con «Recibido» para avisar que lo viste.",
                            tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
         nombres = {h.estudiante.id: h.estudiante.primer_nombre for h in self.hijos}
         for aviso in self.avisos:
@@ -259,11 +260,12 @@ class PantallaApoderado(PantallaConPestanas):
             cabecera.add_widget(Texto(FormatoTexto.fecha_relativa(aviso.creado_en), tamano=12,
                                       color_texto=Paleta.TINTA_TENUE, alinear="right", pos_hint=CENTRO))
             tarjeta.add_widget(cabecera)
-            tarjeta.add_widget(Texto(aviso.titulo, tamano=15.5, fuente=Tipografia.SEMI))
-            resumen = aviso.cuerpo if len(aviso.cuerpo) <= 120 else aviso.cuerpo[:117].rstrip() + "…"
+            tarjeta.add_widget(Texto(inclusivo(aviso.titulo), tamano=15.5, fuente=Tipografia.SEMI))
+            cuerpo = inclusivo(aviso.cuerpo)
+            resumen = cuerpo if len(cuerpo) <= 120 else cuerpo[:117].rstrip() + "…"
             tarjeta.add_widget(Texto(resumen, tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
             para = f"para {nombres.get(aviso.estudiante_id, 'tu estudiante')}" if aviso.estudiante_id else "para todo el curso"
-            tarjeta.add_widget(Texto(f"De {self.app.datos.nombre_de(aviso.autor_id) or 'la docente'}, {para}",
+            tarjeta.add_widget(Texto(f"De {self.app.datos.nombre_de(aviso.autor_id) or 'el colegio'}, {para}",
                                      tamano=12, color_texto=Paleta.TINTA_TENUE))
             c.add_widget(tarjeta)
 
@@ -276,16 +278,16 @@ class PantallaApoderado(PantallaConPestanas):
         ir_a_refuerzos = [("Ver refuerzos", lambda: self.cambiar_pestana("refuerzos"), "contorno", "book-open")] \
             if aviso.tipo == "refuerzo" else []
         if aviso.leido:
-            Dialogo(aviso.titulo, aviso.cuerpo, icono=icono, tinta=tinta,
+            Dialogo(inclusivo(aviso.titulo), inclusivo(aviso.cuerpo), icono=icono, tinta=tinta,
                     botones=[("Cerrar", None, "contorno")] + ir_a_refuerzos).open()
             return
 
         def confirmar():
             self.app.datos.marcar_leido(aviso)
-            self.app.notificador.mostrar("Listo, la docente verá que recibiste el aviso.", "exito")
+            self.app.notificador.mostrar("Listo, quedó registrado que recibiste el aviso.", "exito")
             self.dibujar_pestana(conservar_posicion=True)
 
-        Dialogo(aviso.titulo, aviso.cuerpo, icono=icono, tinta=tinta,
+        Dialogo(inclusivo(aviso.titulo), inclusivo(aviso.cuerpo), icono=icono, tinta=tinta,
                 botones=[("Cerrar", None, "contorno")] + ir_a_refuerzos
                         + [("Recibido", confirmar, "primario", "thumbs-up")]).open()
 

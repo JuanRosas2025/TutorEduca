@@ -449,7 +449,7 @@ class ServicioDatos:
         tema = self.tema(tema_id)
         if not tema or not self.usuario:
             return
-        extra = f"\n\nMensaje de la docente: {mensaje.strip()}" if mensaje and mensaje.strip() else ""
+        extra = f"\n\nMensaje de {self.usuario.nombre}: {mensaje.strip()}" if mensaje and mensaje.strip() else ""
         titulo = f"Nuevo tema de refuerzo: {tema.titulo}"
         por_curso: dict[int, list[FichaEstudiante]] = {}
         for ficha in fichas:
@@ -459,7 +459,7 @@ class ServicioDatos:
         for curso_id, grupo in por_curso.items():
             ids_curso = {f.estudiante.id for f in self.fichas_curso(curso_id)}
             if elegidos >= ids_curso:
-                cuerpo = (f"Se liberó el tema «{tema.titulo}» para todo el curso. Los estudiantes pueden "
+                cuerpo = (f"Se liberó el tema «{tema.titulo}» para todo el curso. Cada estudiante puede "
                           f"repasarlo desde su app, incluso sin internet.{extra}")
                 self.publicar_aviso(Aviso.nuevo(curso_id, self.usuario.id, titulo, cuerpo, tipo="refuerzo"))
                 continue

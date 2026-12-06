@@ -14,11 +14,13 @@ from kivy.effects.scroll import ScrollEffect
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivymd.uix.screen import MDScreen
 
 from views.componentes import Columna
-from views.estilo import Paleta, color
+from views.estilo import Paleta, Tipografia, color
 from views.navegacion import BarraInferior, BarraSuperior
 
 
@@ -32,9 +34,46 @@ def ajustes_de_desplazamiento() -> dict:
     return {"scroll_timeout": 200, "scroll_distance": dp(8)}
 
 
-def crear_desplazable(padding=None, spacing=None) -> tuple[ScrollView, Columna]:
+class DesplazableConRecarga(ScrollView):
+    """
+    ScrollView con «arrastrar hacia abajo para actualizar»: si el contenido ya está arriba del todo y el dedo baja
+    más de ``DISTANCIA``, al soltar llama a ``al_recargar``. ``avance`` (0 a 1) sirve para mostrar un indicador.
+    """
+
+    DISTANCIA = dp(90)
+
+    def __init__(self, al_recargar=None, al_avanzar=None, **kwargs):
+        super().__init__(**kwargs)
+        self.al_recargar, self.al_avanzar = al_recargar, al_avanzar
+        self._inicio_y = None
+
+    def _arriba(self) -> bool:
+        return self.scroll_y >= 0.999 or (self.children and self.children[0].height <= self.height)
+
+    def on_touch_down(self, touch):
+        if self.al_recargar and self.collide_point(*touch.pos) and self._arriba() and not touch.is_mouse_scrolling:
+            self._inicio_y = touch.y
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if self._inicio_y is not None and self.al_avanzar:
+            self.al_avanzar(max(0.0, min(1.0, (self._inicio_y - touch.y) / self.DISTANCIA)))
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if self._inicio_y is not None:
+            tirado = self._inicio_y - touch.y
+            self._inicio_y = None
+            if self.al_avanzar:
+                self.al_avanzar(0.0)
+            if tirado >= self.DISTANCIA and self._arriba():
+                Clock.schedule_once(lambda _dt: self.al_recargar(), 0)
+        return super().on_touch_up(touch)
+
+
+def crear_desplazable(padding=None, spacing=None, al_recargar=None, al_avanzar=None) -> tuple[ScrollView, Columna]:
     """Crea un ScrollView vertical con una columna adentro que crece con su contenido."""
-    scroll = ScrollView(do_scroll_x=False, bar_width=dp(4), bar_color=color(Paleta.TINTA_TENUE, 0.5),
+    scroll = DesplazableConRecarga(al_recargar=al_recargar, al_avanzar=al_avanzar, do_scroll_x=False, bar_width=dp(4), bar_color=color(Paleta.TINTA_TENUE, 0.5),
                         bar_inactive_color=color(Paleta.TINTA_TENUE, 0.15), effect_cls=ScrollEffect,
                         scroll_type=["bars", "content"], **ajustes_de_desplazamiento())
     columna = Columna(padding=padding if padding is not None else (dp(16), dp(16), dp(16), dp(28)),
@@ -134,9 +173,21 @@ class PantallaConPestanas(PantallaBase):
         if self._scroll is not None and self._pestana_dibujada:
             self._posiciones[self._pestana_dibujada] = self._scroll.scroll_y
         self._zona_contenido.clear_widgets()
-        scroll, columna = crear_desplazable()
+        indicador = Label(text="Suelta para actualizar", font_name=Tipografia.MEDIA, font_size="13sp",
+                          color=color(self.ACENTO), size_hint=(None, None), size=(dp(220), dp(26)),
+                          pos_hint={"center_x": 0.5, "top": 0.995}, opacity=0)
+
+        def avanzar(fraccion: float) -> None:
+            indicador.opacity = fraccion
+            indicador.text = "Suelta para actualizar" if fraccion >= 1 else "Desliza para actualizar"
+
+        scroll, columna = crear_desplazable(al_recargar=self.app.recargar, al_avanzar=avanzar)
         getattr(self, f"pestana_{self.pestana}")(columna)
-        self._zona_contenido.add_widget(scroll)
+        capa = FloatLayout()
+        scroll.pos_hint = {"x": 0, "y": 0}          # sin esto, FloatLayout lo deja en (0, 0) de la ventana
+        capa.add_widget(scroll)
+        capa.add_widget(indicador)
+        self._zona_contenido.add_widget(capa)
         self._scroll, self._pestana_dibujada = scroll, self.pestana
         if conservar_posicion and self.pestana in self._posiciones:
             posicion = self._posiciones[self.pestana]

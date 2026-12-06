@@ -83,6 +83,13 @@ class PruebasBaseCompleta(unittest.TestCase):
     def test_no_quedan_migraciones(self):
         self.assertEqual(list((RAIZ / "database").glob("migracion_*.sql")), [])
 
+    def test_build_tools_fijo_en_cada_perfil(self):
+        """Sin versión fija, buildozer pide la build-tools más nueva (a veces una rc que no existe) y falla."""
+        spec = (RAIZ / "buildozer.spec").read_text(encoding="utf-8")
+        for perfil in spec.split("[app@")[0:1] + spec.split("[app@")[1:]:
+            if "android.api" in perfil:
+                self.assertRegex(perfil, r"android\.build_tools_version = \d+\.\d+\.\d+\n")
+
     def test_versiones_coinciden(self):
         self.assertEqual(VERSION, VERSION_APP)
         self.assertTrue(VERSION.startswith("0.9"))

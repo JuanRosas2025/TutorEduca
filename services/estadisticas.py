@@ -34,6 +34,15 @@ def _pendiente(notas: list[float]) -> float:
     return numerador / denominador
 
 
+def recta_tendencia(notas: list[float]) -> tuple[float, float] | None:
+    """(pendiente, origen) de la recta que mejor ajusta las notas, o None con menos de 2. Sirve para dibujarla."""
+    if len(notas) < 2:
+        return None
+    pendiente = _pendiente([float(n) for n in notas])
+    origen = sum(notas) / len(notas) - pendiente * (len(notas) - 1) / 2
+    return pendiente, origen
+
+
 def tendencia(notas) -> str:
     """«mejorando», «estable» o «bajando», según la pendiente de la recta que mejor ajusta las notas."""
     if len(notas) < 2:

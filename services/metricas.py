@@ -173,7 +173,7 @@ def _pruebas(n: int) -> str:
 
 def lectura(m: Metricas, para: str = "docente", nombre: str = "") -> str:
     """Una frase que resume el efecto, en el tono de quien la lee («docente» o «apoderado»)."""
-    de = nombre or "el estudiante"
+    de = nombre or "el o la estudiante"
     if m.notas == 0:
         return "Todavía no hay notas en este semestre para comparar."
     if not m.suficientes:

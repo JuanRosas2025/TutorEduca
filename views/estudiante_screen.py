@@ -12,12 +12,12 @@ Pestañas:
 from __future__ import annotations
 
 from kivy.metrics import dp
-from kivy.uix.image import Image as Imagen
 
 from models.modelos import EscalaNotas, EstadoRefuerzo
 from services.estadisticas import resumen
 from views.calendario_vista import CalendarioMes, lista_eventos, tarjeta_asistencia
 from views.opinion_screen import boton_opinion
+from views.grafico_progreso import GraficoProgreso
 from views.componentes import (BarraProgreso, Boton, CajaNota, Columna, EstadoVacio, Etiqueta, Fila, FilaLista, Icono,
                             InsigniaIcono, Metrica, Separador, Superficie, TarjetaTocable, Texto,
                             encabezado_seccion, insignia_nota)
@@ -234,13 +234,10 @@ class PantallaEstudiante(PantallaConPestanas):
                                     f"(variación {datos['nota_desviacion']:.1f}). Tendencia: {datos['tendencia']}.",
                                     tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
         c.add_widget(tarjeta)
-        ruta_grafico = self.app.datos.grafico_progreso(self.ficha.estudiante.id)   # gráfico con Matplotlib # type: ignore
-        if ruta_grafico:
-            c.add_widget(Imagen(source=str(ruta_grafico), nocache=True, size_hint_y=None, height=dp(300),
-                                fit_mode="contain"))
-        elif self.app.datos.error_grafico:
-            c.add_widget(CajaNota("Gráfico no disponible", self.app.datos.error_grafico, icono="circle-x",
-                                    tinta=Paleta.ROJO))
+        grafico = Superficie(padding=(dp(12), dp(12)), spacing=dp(4))        # dibujado con Kivy: funciona en el APK
+        grafico.add_widget(Texto("Mi progreso en las pruebas", tamano=15, fuente=Tipografia.SEMI))
+        grafico.add_widget(GraficoProgreso(registros))
+        c.add_widget(grafico)
         lista = Superficie(padding=(dp(16), dp(4)), spacing=0)
         for indice, registro in enumerate(registros[:8]):
             tema = self.app.datos.tema(registro.tema_id)

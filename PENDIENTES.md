@@ -1,6 +1,6 @@
 # PENDIENTES: Tutor Educa, camino al primer Release
 
-Actualizado: 4 de diciembre de 2026, versión **0.9.0 PreRelease** (tareas 37 a 40 agregadas desde el anexo de precios, costos y seguridad de la IA; barra inferior de la app corregida)
+Actualizado: 5 de diciembre de 2026, versión **0.9.2 PreRelease** (tareas 42 y 43). Antes: 4 de diciembre, versión 0.9.0 (tareas 37 a 40 agregadas desde el anexo de precios, costos y seguridad de la IA; barra inferior de la app corregida)
 **Fecha meta: Tutor Educa listo para el 16 de diciembre de 2026.** Los puntos «PRIORIDAD ALTA» (37 a 40) vienen de `docs/ANEXO_precios_costos_y_seguridad_IA.md`.
 Decisión: se abandona la etapa MVP y se empieza a preparar un despliegue temprano (piloto real con un colegio).
 
@@ -20,6 +20,8 @@ Orden: primero lo que tiene fecha límite y luego P0 a P3. Dentro de P1 van prim
 | 1 | Unificar la versión V3 con la de tu compañero (ALT) | P0 | ✅ Hecho (quedan 2 puntos) |
 | 2 | Servidor propio (API) entre la app y la base de datos | P0 | ✅ Primera versión hecha (quedan puntos) |
 | 3 | Varios colegios en una misma base de datos | P0 | ✅ Hecho (quedan puntos) |
+| 42 | Privacidad y consentimiento (revisión del 5/12) | ALTA | 3 urgentes hechos el 5/12 · faltan 7 |
+| 43 | Materia y pruebas editables por las docentes | P2 | Pendiente · después del piloto |
 | 37 | Control de costos de la IA y de AWS | ALTA | Servidor hecho el 4/12 · faltan límites de gasto en las consolas y caché del prompt |
 | 38 | Seguridad del tutor de IA (prompt, marcadores, rechazos) | ALTA | Servidor hecho el 4/12 · falta probar con la IA real y revisar la política de Anthropic para menores |
 | 39 | Protocolo de alerta por posible vulneración de derechos | ALTA | Servidor y panel hechos el 4/12 · falta validarlo con un colegio y el texto del EULA |
@@ -146,6 +148,68 @@ Una sola base de datos con separación por colegio, hecha cumplir en el servidor
 - [ ] Registro de auditoría con el colegio de cada acción (hoy se registra en el log del servidor).
 
 ---
+
+#### ESTADO AL 5/12: ¿listos para qué?
+
+- **Demostración con docentes reales (10/dic): sí.** Usar cuentas de prueba o datos inventados de estudiantes.
+- **Piloto con estudiantes reales, sin chat de IA: sí, con condiciones.** Consentimientos firmados en papel, colegio de acuerdo por escrito, IA apagada (`TUTOR_IA_ACTIVADA=0` o botón del panel).
+- **Piloto con chat de IA: todavía no.** Falta la revisión de un abogado y los dos contactos de alerta del colegio.
+- **Release 1.0 abierta a colegios: no.** Faltan las tareas 42 y 32 completas y el contrato con el colegio.
+
+### 42. Privacidad y consentimiento: lo que la app debe cumplir (ALTA) · 5/12
+Borrador de Términos, Política de privacidad y consentimiento en el documento «Tutor Educa — Términos de uso, privacidad y consentimiento (borrador 0.9)» (Claude Docs). La nueva ley de datos (21.719) se postergó al **15 de octubre de 2027** (Ley 21.855); hoy rige la 19.628, pero el borrador ya sigue el estándar nuevo.
+- [x] **Consentimiento registrado y exigido:** tabla `consentimientos` (uso de la app, chat de IA, versión del documento, quién lo registró y cuándo). En el panel, Personas → «Consentimiento» en cada estudiante. **En producción el chat de IA solo funciona si el apoderado lo autorizó** (`TUTOR_IA_EXIGIR_CONSENTIMIENTO`). El filtro de riesgo funciona igual, con o sin consentimiento.
+- [x] **El chat del apoderado ya no envía los avisos de la docente a Anthropic** (podían traer nombres escritos a mano). Sigue enviando promedios, asistencia y temas de repaso, sin nombres.
+- [x] **Los mensajes que activaron el filtro de riesgo nunca se reenvían a la IA** en el historial de preguntas siguientes (lo garantiza el servidor, no la app).
+- [x] El mensaje fijo de riesgo incluye el **\*4141** (prevención del suicidio, Minsal) además del 147.
+- [ ] Pantalla de aceptación dentro de la app (hoy el consentimiento se firma en papel y lo registra el administrador).
+- [ ] Pedir también la aceptación del estudiante de 14 años o más (validar con abogado).
+- [ ] Borrar la copia del teléfono al cerrar sesión y guardar el token en almacenamiento seguro (teléfonos compartidos; tarea 7).
+- [ ] Limitar el tiempo que se guardan los registros del servidor (correo e IP de cada ingreso) y rotar los logs de Docker.
+- [ ] Eliminar los datos de cuentas dadas de baja y de colegios que dejan el servicio; exportar los datos de una persona.
+- [ ] Limitar y registrar lo que el superadmin puede ver de cada colegio, y dejarlo escrito en el contrato.
+- [ ] Contrato de encargo con el colegio (responsable: colegio; encargado: Tutor Educa) y revisión del borrador por un abogado.
+- [ ] Decidir con el colegio y el abogado qué pasa con las alertas si el riesgo viene del propio apoderado (que es quien autoriza el chat).
+- [ ] Publicar los Términos y la Política en un sitio web (lo exige Anthropic para productos con menores).
+
+### 43. Materia y pruebas editables por las docentes (MEDIA) · 5/12
+Hoy la materia (temas, ejemplos y preguntas) está escrita en código Python (`models/contenido/matematicas.py`) y se carga a la base de datos al crearla. Las docentes no pueden cambiarla.
+- [ ] Paso 1: pasar la materia a archivos **JSON** (uno por tema), validados con un esquema y con pruebas. Facilita editarla, pero todavía la edita alguien técnico.
+- [ ] Paso 2: **editor en el panel web** para que cada docente cree o ajuste temas, ejemplos y preguntas de su curso, con vista previa y sin romper los ya respondidos (versionar las preguntas).
+- [ ] Decidir si la materia de una docente es solo de su curso o se comparte con el colegio.
+
+#### PRUEBA EN TELÉFONO CON EL SERVIDOR EN AWS (6/12) · ¡funciona!
+- [x] Servidor 0.9.1 desplegado en Lightsail (HTTPS con sslip.io, base administrada) y app conectada.
+- [x] **Arrastrar hacia abajo para actualizar** (0.9.2): en todas las pestañas; sin servidor vuelve a dibujar con lo guardado y avisa.
+- [x] **Lenguaje inclusivo** (0.9.2): los textos que arma la app ya no dicen «la docente» ni «el estudiante» (usan el nombre o una forma neutra: «tu docente», «cada estudiante»). Los avisos antiguos se corrigen **al mostrarlos** (`services/textos.py`), sin tocar la base. Una prueba impide volver a escribir esas frases en las pantallas.
+- [x] **Gráfico de progreso dibujado con Kivy** (0.9.2): ya no necesita NumPy ni Matplotlib, así que se ve en el APK.
+- [ ] Probar los tres cambios en el teléfono con el APK 0.9.2.
+- [ ] Guía de Lightsail: todos los comandos con `--env-file .env` y atajo `tutor` (hecho); falta probar la restauración de un respaldo.
+
+#### REVISIÓN DE PRIVACIDAD (5/12) · borrador de Términos, Privacidad y Consentimiento en un Claude Doc
+
+**¿Lista para un release?** No. La 0.9 sirve para **demostraciones** (como la del 10/12 con profesores de un colegio rural, con datos inventados) y para un **piloto controlado**: primero sin el chat de IA y con consentimientos firmados en papel. El chat se enciende cuando un abogado revise los textos y estén los dos contactos de alerta. La **1.0** necesita además los pendientes de la tarea 42.
+
+### 42. Privacidad y consentimiento (ALTA)
+Revisión de la estructura de la app contra el borrador de Términos y Política de privacidad (tarea 32). Marco legal: hoy rige la Ley 19.628; la **Ley 21.719 se postergó al 15/10/2027** (Ley 21.855, publicada el 23/11/2026). El borrador ya sigue el estándar de la 21.719.
+- [x] **Consentimiento del apoderado registrado y exigido** (5/12): tabla `consentimientos` (uso de la app y chat de IA, versión de los documentos, quién lo registró y cuándo). En el panel, botón **«Consentimiento»** en cada estudiante (Personas). En producción el **chat de IA no funciona sin la casilla de IA** (`TUTOR_IA_EXIGIR_CONSENTIMIENTO`); el filtro de riesgo funciona igual. El consentimiento de **uso** se registra pero aún no bloquea el ingreso.
+- [x] **El chat del apoderado ya no envía los avisos de la docente a Anthropic** (podían traer nombres escritos a mano). Siguen yendo promedios, asistencia y temas de repaso, sin nombre: así lo dice la Política.
+- [x] **Los mensajes que activaron el filtro de riesgo ya no viajan a la IA** en el historial de las preguntas siguientes (lo filtra el servidor, aunque la app los mande).
+- [x] El mensaje fijo de riesgo suma el **\*4141** (Minsal, prevención del suicidio, gratis 24 horas) además del 147.
+- [ ] Pantalla de aceptación **dentro de la app** (hoy el consentimiento se registra desde el panel, a partir del papel firmado).
+- [ ] **Teléfono compartido**: borrar la copia local al cerrar sesión y guardar el token en almacenamiento seguro (tarea 7).
+- [ ] **Registros del servidor sin plazo**: hoy guardan correo e IP de cada ingreso; limitar a 30 días y rotar los logs de Docker.
+- [ ] **Borrar y exportar** los datos de una persona o de un colegio (derechos de supresión, acceso y portabilidad).
+- [ ] **Acceso del superadmin** (equipo de Tutor Educa) a datos de todos los colegios: limitarlo, registrarlo y dejarlo en el contrato con el colegio.
+- [ ] Con abogado y colegio: alertas cuando el riesgo viene del propio apoderado; si los estudiantes de 14 años (8° básico) consienten además por sí mismos; transferencias internacionales (AWS en Brasil y Anthropic en EE.UU.); contrato de encargo con el colegio.
+- [ ] Publicar los Términos y la Política en un sitio web (Anthropic lo pide a quien ofrece su IA a menores).
+
+### 43. Materia y pruebas editables por las docentes (P2, pedido del 5/12)
+Hoy la materia (temas, ejemplos, preguntas) está escrita en Python (`models/contenido/matematicas.py`), se carga a la base al crearla y **las docentes no pueden cambiarla**.
+- [ ] **Paso 1 (barato):** pasar la materia a archivos JSON (`contenido/matematicas.json`), con una prueba que valide cada pregunta (formato estricto de respuestas, que la respuesta esté entre las alternativas).
+- [ ] **Paso 2:** importar y exportar la materia de un colegio desde el panel (subir o bajar el JSON), validado en el servidor.
+- [ ] **Paso 3:** editor en el panel: temas, ejemplos y preguntas propios de cada colegio o curso, sin tocar la materia común, y que lleguen a los teléfonos al sincronizar.
+- [ ] Decidir quién es dueño de la materia creada por una docente (derechos de autor, si se comparte con otros colegios).
 
 #### VERSIÓN 0.9 PreRelease · primera versión pensada para colegios reales (4/12)
 
@@ -278,6 +342,7 @@ Solo si se confirma Lightsail (hoy se evalúa por los 100 USD de crédito).
 - [ ] **Documentos en lenguaje simple:** Términos de uso (EULA), Política de privacidad (Ley 21.719: qué datos se guardan, para qué, quién los ve, por cuánto tiempo y los derechos de acceso, corrección y eliminación), consentimiento informado de apoderados y colegio (hay menores) y **licencias de código abierto** (Kivy, KivyMD, FastAPI, etc.).
 - [ ] **Declaración de uso de IA en el desarrollo, pública y visible, no secreta:** Tutor Educa se desarrolló con apoyo de inteligencia artificial (Claude, de Anthropic) para escribir y revisar código, pruebas y documentación; las decisiones del producto son del equipo y el resultado se revisa con pruebas automáticas y por personas. Va en la pantalla «Acerca de», en el EULA y en el README de GitHub. Que el equipo revise que el texto describa con exactitud cómo se trabajó.
 - [ ] **Declaración de uso de IA dentro de la app:** el tutor IA usa Claude (Anthropic), puede equivocarse y no reemplaza a la docente. Declarar **exactamente qué datos se envían** al proveedor y confirmar que no viajan nombres ni correos.
+- [x] **Borrador** de Términos de uso, Política de privacidad, consentimiento del apoderado y versión para estudiantes (5/12, en un Claude Doc; falta revisión legal).
 - [ ] **Pantalla antes del primer uso**: texto resumido, casilla de aceptación y enlace al texto completo.
 - [ ] Guardar en el servidor la **versión** del documento, la fecha y quién aceptó (tabla `aceptaciones`), y pedir aceptar de nuevo si el documento cambia.
 - [ ] Estudiantes menores: definir quién acepta (el apoderado o el colegio) y cómo se integra con el código de invitación.

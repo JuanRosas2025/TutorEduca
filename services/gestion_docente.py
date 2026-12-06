@@ -168,7 +168,7 @@ class ServicioGestion:
     def quitar_apoderado(self, usuario, estudiante_id: int) -> ResultadoGestion:
         def accion(servidor) -> ResultadoGestion:
             servidor.cambiar_estudiante(estudiante_id, quitar_apoderado=True)
-            return ResultadoGestion(True, "El estudiante quedó sin apoderado.")
+            return ResultadoGestion(True, "La cuenta quedó sin apoderado/a.")
         return self._ejecutar(usuario, accion)
 
     def codigo_nuevo(self, usuario, usuario_id: int, rol: str) -> ResultadoGestion:

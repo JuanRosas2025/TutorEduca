@@ -25,6 +25,7 @@ from services.ordenamiento import ordenar_fichas
 from services.validaciones import validar_aviso
 from models.modelos import Aviso, EscalaNotas, EstadoRefuerzo, promedio
 from services import calendario
+from services.textos import inclusivo
 from views.calendario_vista import CalendarioMes, abrir_evento_nuevo, abrir_lista_del_dia, lista_eventos
 from views.opinion_screen import boton_opinion
 from views.componentes import (Avatar, Boton, CampoTexto, Chip, Columna, EstadoVacio, Etiqueta, Fila, FilaLista,
@@ -518,7 +519,7 @@ class PantallaDocente(PantallaConPestanas):
         def confirmar():
             grupo = necesitan if eleccion["grupo"] == "necesitan" else todos
             if not grupo:
-                self.app.notificador.mostrar("Todos los estudiantes de ese grupo ya tienen este tema.")
+                self.app.notificador.mostrar("Cada estudiante de ese grupo ya tiene este tema.")
                 return False
             cantidad = self.app.datos.desbloquear_varios([f.estudiante.id for f in grupo], tema.id, campo.texto.strip())
             self.app.notificador.mostrar(f"{tema.titulo}: desbloqueado para {cantidad} "
@@ -587,14 +588,14 @@ class PantallaDocente(PantallaConPestanas):
 
     def _tarjeta_aviso(self, aviso: Aviso, con_apoderado: set) -> TarjetaTocable:
         tinta, fondo, icono, nombre_tipo = Paleta.POR_TIPO_AVISO.get(aviso.tipo, Paleta.POR_TIPO_AVISO["info"])
-        tarjeta = TarjetaTocable(spacing=dp(8), al_presionar=lambda: Dialogo.informar(aviso.titulo, aviso.cuerpo,
+        tarjeta = TarjetaTocable(spacing=dp(8), al_presionar=lambda: Dialogo.informar(inclusivo(aviso.titulo), inclusivo(aviso.cuerpo),
                                                                                       icono=icono, tinta=tinta))
         cabecera = Fila()
         cabecera.add_widget(Etiqueta(nombre_tipo, tinta=tinta, fondo=fondo, icono=icono, pos_hint=CENTRO))
         cabecera.add_widget(Texto(FormatoTexto.fecha_relativa(aviso.creado_en), tamano=12,
                                   color_texto=Paleta.TINTA_TENUE, alinear="right", pos_hint=CENTRO))
         tarjeta.add_widget(cabecera)
-        tarjeta.add_widget(Texto(aviso.titulo, tamano=15, fuente=Tipografia.SEMI))
+        tarjeta.add_widget(Texto(inclusivo(aviso.titulo), tamano=15, fuente=Tipografia.SEMI))
         destinatarios = 1 if aviso.estudiante_id else len(con_apoderado)
         if aviso.pendiente:
             estado, color_estado = "Pendiente de envío: se enviará cuando vuelva la conexión.", Paleta.AMBAR
@@ -635,7 +636,7 @@ class PantallaDocente(PantallaConPestanas):
             contenido.add_widget(FilaLista(ficha.estudiante.nombre, f"Apoderado/a: {ficha.apoderado_nombre}",
                                            inicio=Avatar(ficha.estudiante.iniciales, tinta=self.ACENTO, lado=38),
                                            al_presionar=lambda e=ficha.estudiante.id: elegir(e)))
-        dialogo = Dialogo("¿Para quién es el aviso?", "Solo aparecen los estudiantes con apoderado registrado.",
+        dialogo = Dialogo("¿Para quién es el aviso?", "Solo aparecen estudiantes con apoderado/a registrado/a.",
                           contenido=contenido, icono="users", tinta=self.ACENTO, botones=[("Cancelar", None, "contorno")])
         dialogo.open()
 

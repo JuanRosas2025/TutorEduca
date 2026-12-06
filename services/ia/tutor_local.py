@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from services.evaluacion import CorrectorRespuestas, SesionPrueba, normalizar_texto
 from models.modelos import EscalaNotas, EstadoRefuerzo
+from services.textos import inclusivo
 
 
 @dataclass
@@ -270,7 +271,7 @@ class TutorLocal:
         activos = [r for r in ficha.refuerzos_activos if r.tema]
         if not activos:
             return f"{nombre} no tiene temas de refuerzo desbloqueados por ahora."
-        lineas = [f"La docente desbloqueó estos temas para {nombre}:"]
+        lineas = [f"Temas de refuerzo desbloqueados para {nombre}:"]
         for r in activos:
             mejor = ficha.mejor_intento(r.tema_id)
             detalle = f"mejor resultado {mejor.porcentaje} %" if mejor else "aún no rinde la prueba"
@@ -302,6 +303,6 @@ class TutorLocal:
     def _evaluaciones(contexto) -> str:
         evaluaciones = [a for a in contexto.avisos if a.tipo == "evaluacion"]
         if not evaluaciones:
-            return "La docente no ha avisado evaluaciones en Tutor Educa. Si se publica una, aparecerá en Avisos."
+            return "Todavía no hay evaluaciones avisadas en Tutor Educa. Si se publica una, aparecerá en Avisos."
         aviso = evaluaciones[0]
-        return f"La docente avisó: **{aviso.titulo}**. {aviso.cuerpo}"
+        return f"Último aviso: **{inclusivo(aviso.titulo)}**. {inclusivo(aviso.cuerpo)}"

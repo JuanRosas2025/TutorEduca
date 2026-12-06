@@ -253,7 +253,7 @@ def abrir_gestion_estudiante(app, ficha) -> None:
         fila("Cambiar de curso", f"Ahora en {ficha.curso.nombre}" if ficha.curso else "", "arrow-left-right",
              lambda: _elegir_curso(app, ficha, otros_cursos))
     if ficha.apoderado_id:
-        fila("Quitar apoderado/a", "El estudiante quedará sin apoderado/a", "user-minus",
+        fila("Quitar apoderado/a", "Quedará sin apoderado/a asignado/a", "user-minus",
              lambda: _confirmar_quitar_apoderado(app, ficha))
     fila(f"Dar de baja a {primero}", "Deja de aparecer en tus listas. Sus datos se conservan.", "user-x",
          lambda: _confirmar_baja(app, ficha), tinta=Paleta.ROJO)
