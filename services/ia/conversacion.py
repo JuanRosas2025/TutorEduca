@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from models.modelos import FichaEstudiante, Tema, Usuario
-from services.ia.instrucciones import Instrucciones
+from services.ia.instrucciones import ASIGNATURAS, Instrucciones
 from services.ia.proveedor_servidor import ProveedorServidor
 from services.ia.proveedores import ErrorIA, ProveedorAnthropic, ProveedorCompatibleOpenAI, ProveedorIA
 from services.ia.tutor_local import EstadoTutorLocal, TutorLocal
@@ -87,7 +87,8 @@ class Conversacion:
     def _contexto_servidor(self) -> dict:
         """Curso, asignatura y tema (nunca nombres de personas): con esto el servidor arma el prompt del tutor."""
         ficha, tema = self.contexto.ficha, self.contexto.tema
-        return {"curso": ficha.curso.nombre if ficha and ficha.curso else "", "asignatura": "Matemática",
+        return {"curso": ficha.curso.nombre if ficha and ficha.curso else "",
+                "asignatura": ASIGNATURAS.get(tema.asignatura_id, "") if tema else "",
                 "tema": tema.titulo if tema else ""}
 
     def _instrucciones(self) -> str:

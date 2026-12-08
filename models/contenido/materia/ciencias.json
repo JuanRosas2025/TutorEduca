@@ -1,0 +1,79 @@
+{
+  "asignatura_id": "cie",
+  "nombre": "Ciencias Naturales",
+  "nota": "Temas de partida escritos para el piloto: las docentes deben revisarlos y ajustarlos a su curso.",
+  "temas": [
+    {
+      "id": "cie-estados-materia",
+      "titulo": "Estados de la materia y sus cambios",
+      "nivel": "5° básico",
+      "icono": "droplets",
+      "resumen": "La materia puede estar en estado sólido, líquido o gaseoso, y cambia de estado cuando gana o pierde calor.",
+      "contenido": [
+        "Todo lo que ocupa un lugar y tiene masa es materia. En la naturaleza la encontramos principalmente en tres estados: sólido, líquido y gaseoso.",
+        "Los sólidos tienen forma y volumen propios (una piedra). Los líquidos tienen volumen propio, pero toman la forma del recipiente (el agua en un vaso). Los gases no tienen forma ni volumen propios: ocupan todo el espacio disponible (el aire de un globo).",
+        "Cuando la materia gana calor puede pasar de sólido a líquido (fusión) y de líquido a gas (evaporación). Cuando pierde calor ocurre lo contrario: de gas a líquido (condensación) y de líquido a sólido (solidificación).",
+        "El agua es el mejor ejemplo: el hielo se derrite, el agua de una olla hierve y el vapor se vuelve gotitas en una ventana fría."
+      ],
+      "clave": "Ganar calor: fusión y evaporación. Perder calor: condensación y solidificación.",
+      "error_comun": "Pensar que el vapor que sale de una tetera y las gotas del vidrio son cosas distintas: son la misma agua cambiando de estado.",
+      "consejo_apoderado": "Al cocinar, pregúntele qué cambio de estado ocurre: hielo que se derrite, agua que hierve, gotas en la tapa de la olla.",
+      "ejemplos": [
+        {
+          "titulo": "Las gotas en la tapa de la olla",
+          "enunciado": "¿Por qué aparecen gotas de agua en la tapa de una olla con agua hirviendo?",
+          "pasos": [
+            "Agua líquida → vapor || Al calentarse, el agua se evapora.",
+            "Vapor toca la tapa || La tapa está más fría que el vapor.",
+            "Vapor → gotas || El vapor pierde calor y se condensa."
+          ],
+          "resultado": "Por condensación: el vapor se enfría al tocar la tapa y vuelve a ser líquido.",
+          "comprobacion": "Si la tapa estuviera tan caliente como el vapor, casi no se formarían gotas."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "¿Cómo se llama el paso de sólido a líquido?", "alternativas": ["Fusión", "Evaporación", "Condensación", "Solidificación"], "respuesta": "Fusión", "pista": "Piensa en un hielo que se derrite.", "explicacion": "Cuando un sólido gana calor y se vuelve líquido ocurre la fusión."},
+        {"tipo": "verdadero_falso", "enunciado": "Los líquidos toman la forma del recipiente que los contiene.", "respuesta": "Verdadero", "pista": "Piensa en el agua dentro de un vaso.", "explicacion": "Los líquidos tienen volumen propio, pero no forma propia."},
+        {"tipo": "alternativas", "enunciado": "Las gotas que aparecen en un vaso con bebida helada se forman por:", "alternativas": ["fusión", "evaporación", "condensación", "solidificación"], "respuesta": "condensación", "pista": "El vapor del aire toca el vaso frío.", "explicacion": "El vapor de agua del aire se enfría al tocar el vaso y se vuelve líquido."},
+        {"tipo": "verdadero_falso", "enunciado": "Un gas tiene forma y volumen propios.", "respuesta": "Falso", "pista": "Piensa en el aire de un globo.", "explicacion": "Los gases ocupan todo el espacio disponible: no tienen forma ni volumen propios."},
+        {"tipo": "alternativas", "enunciado": "¿Qué necesita el agua líquida para evaporarse?", "alternativas": ["Perder calor", "Ganar calor", "Quedarse quieta", "Mezclarse con sal"], "respuesta": "Ganar calor", "pista": "¿Qué hace la cocina con la olla?", "explicacion": "La evaporación ocurre cuando el líquido gana calor."}
+      ]
+    },
+    {
+      "id": "cie-fotosintesis",
+      "titulo": "La fotosíntesis",
+      "nivel": "6° básico",
+      "icono": "leaf",
+      "resumen": "Las plantas fabrican su propio alimento usando la luz del sol, agua y dióxido de carbono, y liberan oxígeno.",
+      "contenido": [
+        "Las plantas no comen como los animales: fabrican su alimento. Ese proceso se llama fotosíntesis y ocurre principalmente en las hojas.",
+        "Para hacer fotosíntesis la planta necesita luz solar, agua (que absorbe por las raíces) y dióxido de carbono (que toma del aire por pequeños poros de las hojas). La clorofila, el pigmento verde, capta la energía de la luz.",
+        "Con eso la planta produce glucosa, un azúcar que usa como alimento y energía, y libera oxígeno al aire.",
+        "Gracias a la fotosíntesis existe gran parte del oxígeno que respiramos y el alimento de muchas cadenas alimentarias: los animales herbívoros comen plantas y otros animales se alimentan de ellos."
+      ],
+      "clave": "Luz + agua + dióxido de carbono → glucosa (alimento) + oxígeno.",
+      "error_comun": "Creer que las plantas sacan su alimento de la tierra. De la tierra toman agua y minerales; el alimento lo fabrican ellas con la luz.",
+      "consejo_apoderado": "Pongan una planta en un lugar oscuro por unos días y otra al sol: conversen por qué la de la sombra se ve más débil.",
+      "ejemplos": [
+        {
+          "titulo": "¿Qué entra y qué sale de una hoja?",
+          "enunciado": "Indica qué necesita una hoja para hacer fotosíntesis y qué produce.",
+          "pasos": [
+            "Entra: luz solar || La capta la clorofila.",
+            "Entra: agua y dióxido de carbono || El agua viene de las raíces y el gas del aire.",
+            "Sale: glucosa y oxígeno || La glucosa es su alimento; el oxígeno va al aire."
+          ],
+          "resultado": "Necesita luz, agua y dióxido de carbono; produce glucosa y oxígeno.",
+          "comprobacion": "Revisa que el oxígeno esté en lo que sale, no en lo que entra."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "¿Qué gas liberan las plantas en la fotosíntesis?", "alternativas": ["Dióxido de carbono", "Oxígeno", "Nitrógeno", "Vapor de sal"], "respuesta": "Oxígeno", "pista": "Es el gas que respiramos.", "explicacion": "La fotosíntesis libera oxígeno al aire."},
+        {"tipo": "verdadero_falso", "enunciado": "Las plantas obtienen su alimento directamente de la tierra.", "respuesta": "Falso", "pista": "¿Qué fabrican las plantas en sus hojas?", "explicacion": "De la tierra toman agua y minerales; su alimento (glucosa) lo fabrican con la fotosíntesis."},
+        {"tipo": "alternativas", "enunciado": "¿Qué pigmento capta la energía de la luz?", "alternativas": ["Clorofila", "Glucosa", "Savia", "Almidón"], "respuesta": "Clorofila", "pista": "Es lo que hace verdes a las hojas.", "explicacion": "La clorofila es el pigmento verde que capta la luz."},
+        {"tipo": "verdadero_falso", "enunciado": "Sin luz, una planta no puede hacer fotosíntesis.", "respuesta": "Verdadero", "pista": "Mira el nombre: «foto» viene de luz.", "explicacion": "La luz es la fuente de energía de la fotosíntesis."},
+        {"tipo": "alternativas", "enunciado": "¿Por dónde absorbe el agua la planta?", "alternativas": ["Por las flores", "Por las raíces", "Por los frutos", "Por el aire"], "respuesta": "Por las raíces", "pista": "Es la parte que está bajo tierra.", "explicacion": "Las raíces absorben el agua y los minerales del suelo."}
+      ]
+    }
+  ]
+}

@@ -126,10 +126,29 @@ class ServicioDatos:
     def asignatura(self, asignatura_id: str) -> Asignatura | None:
         return next((a for a in self.asignaturas() if a.id == asignatura_id), None)
 
-    def temas(self) -> list[Tema]:
+    def temas(self, asignatura_id: str | None = None, incluir_archivados: bool = False) -> list[Tema]:
+        """Los temas que se pueden estudiar o asignar (de todas las asignaturas, o de una). Los temas propios
+        archivados por la docente no se ofrecen, pero ``tema(id)`` los sigue entregando para el historial."""
         if self._temas is None:
-            self._temas = {t.id: t for t in self.local.temas("mat")}
-        return sorted(self._temas.values(), key=lambda t: t.orden)
+            self._temas = {t.id: t for t in self.local.temas()}
+        return [t for t in self._temas.values()
+                if (asignatura_id is None or t.asignatura_id == asignatura_id) and (incluir_archivados or t.activo)]
+
+    def temas_por_asignatura(self, curso_id: int | None = None) -> list[tuple]:
+        """[(asignatura, [temas])] solo con las asignaturas que tienen temas, en el orden de las asignaturas.
+        Con ``curso_id``: la materia común y los temas propios de ESE curso (no los de otros cursos de la docente)."""
+        grupos = []
+        for asignatura in self.asignaturas():
+            temas = [t for t in self.temas(asignatura.id) if t.curso_id is None or curso_id is None or t.curso_id == curso_id]
+            if temas:
+                grupos.append((asignatura, temas))
+        return grupos
+
+    def etiqueta_tema(self, tema: Tema) -> str:
+        """«Lenguaje · 6° básico» (y «tema de tu curso» si lo creó la docente)."""
+        asignatura = self.asignatura(tema.asignatura_id)
+        partes = [asignatura.nombre if asignatura else "", tema.nivel, "tema del curso" if tema.es_propio else ""]
+        return " · ".join(p for p in partes if p)
 
     def tema(self, tema_id: str) -> Tema | None:
         self.temas()
@@ -184,8 +203,9 @@ class ServicioDatos:
         resumenes = []
         for curso in self.cursos_docente():
             fichas = self.fichas_curso(curso.id)
+            asignatura = "mat" if curso.es_jefatura else curso.solo_asignaturas[0]
             resumenes.append(ResumenCurso(curso=curso, estudiantes=len(fichas),
-                                          en_riesgo=sum(1 for f in fichas if f.necesita_refuerzo),
+                                          en_riesgo=sum(1 for f in fichas if f.necesita_refuerzo_en(asignatura)),
                                           sin_apoderado=sum(1 for f in fichas if not f.apoderado_nombre),
                                           avisos_sin_confirmar=avisos_sin_confirmar(
                                               self.avisos_curso(curso.id), fichas).avisos))
@@ -257,6 +277,8 @@ class ServicioDatos:
         curso = self._curso_propio(curso_id)
         if curso is None or not self.usuario:
             return "Ese curso no es tuyo."
+        if not curso.es_jefatura:
+            return "La lista la pasa el profesor jefe del curso."
         motivo = calendario.validar_dia_de_lista(dia, self.hoy(), curso.clases_sabado, self._eventos_de(curso), curso.id)
         if motivo:
             return motivo
@@ -271,9 +293,76 @@ class ServicioDatos:
                                          "registrado_en": fecha})
         return ""
 
-    def cambiar_sabado(self, curso_id: int, activo: bool) -> str:
-        if self._curso_propio(curso_id) is None or not self.usuario:
+    # --- Notas que pone la docente (0.11) --------------------------------------------------------------------
+    def asignaturas_del_curso(self, curso: Curso) -> list[Asignatura]:
+        """Profesor jefe: todas. Docente de asignatura: solo las suyas en ese curso."""
+        todas = self.asignaturas()
+        return todas if curso.es_jefatura else [a for a in todas if a.id in curso.solo_asignaturas]
+
+    def puede_editar_nota(self, calificacion, curso: Curso | None) -> bool:
+        return curso is not None and self._curso_propio(curso.id) is not None \
+            and (curso.es_jefatura or calificacion.asignatura_id in curso.solo_asignaturas)
+
+    def poner_notas(self, curso_id: int, asignatura_id: str, descripcion: str, fecha: str,
+                    notas: dict[int, float]) -> str:
+        """Guarda las notas de una evaluación (quedan en el teléfono y se envían solas). Devuelve ``""`` o el motivo."""
+        curso = self._curso_propio(curso_id)
+        if curso is None or not self.usuario:
             return "Ese curso no es tuyo."
+        if asignatura_id not in {a.id for a in self.asignaturas_del_curso(curso)}:
+            return "En este curso solo puedes poner notas de tu asignatura."
+        descripcion = (descripcion or "").strip()
+        if not 1 <= len(descripcion) <= 120:
+            return "Escribe el nombre de la evaluación (por ejemplo, «Prueba 1»)."
+        if fecha > self.hoy().isoformat():
+            return "La fecha no puede ser futura."
+        if not notas:
+            return "No escribiste ninguna nota."
+        del_curso = {int(f["id"]) for f in self.local.estudiantes_de_curso(curso_id)}
+        if not set(notas) <= del_curso:
+            return "Hay estudiantes que no son de este curso."
+        if any(not 1.0 <= float(n) <= 7.0 for n in notas.values()):
+            return "Las notas deben estar entre 1,0 y 7,0."
+        registrado = ahora_iso()
+        for estudiante_id, nota in sorted(notas.items()):
+            datos = {"codigo": uuid.uuid4().hex, "estudiante_id": int(estudiante_id), "asignatura_id": asignatura_id,
+                     "nota": round(float(nota), 1), "descripcion": descripcion, "fecha": fecha,
+                     "registrado_por": self.usuario.id, "registrado_en": registrado}
+            self.local.guardar_nota(datos, id_local=self.local.id_local)
+            self._encolar("nota", datos)
+        self.invalidar()
+        return ""
+
+    def corregir_nota(self, calificacion, curso: Curso | None, nota: float, descripcion: str | None = None) -> str:
+        if not self.puede_editar_nota(calificacion, curso):
+            return "No puedes cambiar esa nota."
+        if not 1.0 <= float(nota) <= 7.0:
+            return "La nota debe estar entre 1,0 y 7,0."
+        datos = {"codigo": calificacion.codigo, "nota": round(float(nota), 1), "docente_id": self.usuario.id}
+        if descripcion is not None:
+            descripcion = descripcion.strip()
+            if not 1 <= len(descripcion) <= 120:
+                return "Escribe el nombre de la evaluación."
+            datos["descripcion"] = descripcion
+        self.local.cambiar_nota(calificacion.codigo, datos["nota"], descripcion)
+        self._encolar("nota_cambio", datos)
+        self.invalidar()
+        return ""
+
+    def borrar_nota(self, calificacion, curso: Curso | None) -> str:
+        if not self.puede_editar_nota(calificacion, curso):
+            return "No puedes borrar esa nota."
+        self.local.borrar_nota(calificacion.codigo)
+        self._encolar("nota_baja", {"codigo": calificacion.codigo, "docente_id": self.usuario.id})
+        self.invalidar()
+        return ""
+
+    def cambiar_sabado(self, curso_id: int, activo: bool) -> str:
+        curso = self._curso_propio(curso_id)
+        if curso is None or not self.usuario:
+            return "Ese curso no es tuyo."
+        if not curso.es_jefatura:
+            return "Eso lo cambia el profesor jefe del curso."
         self.local.cambiar_sabado_curso(curso_id, activo)
         self._encolar("curso_sabado", {"curso_id": curso_id, "clases_sabado": bool(activo), "docente_id": self.usuario.id})
         return ""

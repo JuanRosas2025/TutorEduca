@@ -160,9 +160,9 @@ python -m backend.crear_colegio --listar
 python -m backend.crear_colegio --suspender 2               # y --reactivar 2
 ```
 
-### La base se crea completa desde el inicio (sin migraciones)
+### La base se crea completa desde el inicio (y migraciones solo entre versiones)
 
-Desde la 0.9 no hay archivos de migración: una instalación nueva se crea con **un solo archivo**,
+Una instalación nueva se crea con **un solo archivo**,
 `database/tutor_educa_produccion.sql`, que trae todas las tablas, columnas e índices y la materia (sin cuentas). Si el
 esquema cambia, se regenera con `python herramientas/generar_sql_mysql.py --produccion` (una prueba comprueba que el
 archivo entregado está al día). **Antes de abrir el servidor a personas, corre la revisión previa:**
@@ -174,6 +174,10 @@ python -m backend.revisar        # en Docker: docker compose exec api python -m 
 Comprueba que la base tiene todas las tablas y columnas, que hay un superadministrador, la IA, los contactos de alerta,
 el correo y te recuerda lo que solo una persona puede verificar (límites de gasto, respaldos, firewall). Las bases SQLite
 (teléfono y demostración) se actualizan solas al abrir la app.
+
+Para actualizar una base **con datos** a una versión nueva hay una migración por salto de versión (hoy:
+`database/migracion_0.9_a_0.10.sql`, generada con `--migracion-0.10` y probada contra MariaDB: la base migrada queda
+idéntica a una nueva). Pasos en `LIGHTSAIL.md`, «Actualizar el servidor real».
 
 ## Probarlo en tu PC (modo desarrollo)
 

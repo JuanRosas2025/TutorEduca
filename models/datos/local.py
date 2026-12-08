@@ -22,7 +22,7 @@ from pathlib import Path
 from models.contenido.datos_iniciales import DatosIniciales
 from models.modelos import Usuario, ahora_iso
 from models.datos.conexiones import ConexionSQLite
-from models.datos.esquema import crear_esquema
+from models.datos.esquema import columnas_existentes, crear_esquema
 from models.datos.repositorio import RepositorioTutor
 from models.datos.servidor import PaqueteDatos
 
@@ -33,9 +33,33 @@ class BaseDatosLocal(RepositorioTutor):
     def __init__(self, ruta: Path):
         super().__init__(ConexionSQLite(ruta, claves_foraneas=False))
         crear_esquema(self.bd, incluir_locales=True, claves_foraneas=False)
+        self._columnas: dict[str, set] = {}      # columnas de cada tabla de este teléfono (ver _guardar_filas)
         # La materia viene incluida en la app: se puede leer incluso antes del primer ingreso.
+        contenido = DatosIniciales().contenido()
+        if self._materia_desactualizada(contenido):
+            self._recargar_materia(contenido)
+
+    TABLAS_MATERIA = ("preguntas", "ejemplos", "temas", "asignaturas")
+
+    def _materia_desactualizada(self, contenido: dict) -> bool:
+        """True si falta la materia, si trae temas comunes que el teléfono no tiene (una versión nueva de la app con
+        más asignaturas) o si la tabla de preguntas es de una versión que no acepta «verdadero o falso»."""
         if not self.bd.valor("SELECT COUNT(*) FROM temas", defecto=0):
-            self.bd.insertar_tablas(DatosIniciales().contenido())
+            return True
+        definicion = self.bd.valor("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'preguntas'", (), "")
+        if "verdadero_falso" not in (definicion or ""):
+            return True
+        locales = {f["id"] for f in self.bd.consultar("SELECT id FROM temas")}
+        return any(t["id"] not in locales for t in contenido["temas"])
+
+    def _recargar_materia(self, contenido: dict) -> None:
+        """Vuelve a crear las tablas de la materia con la que trae la app. Los temas propios de las docentes vuelven
+        en la siguiente sincronización; el historial de pruebas no se toca."""
+        with self.bd.transaccion():
+            for tabla in self.TABLAS_MATERIA:
+                self.bd.ejecutar(f"DROP TABLE IF EXISTS {tabla}")
+        crear_esquema(self.bd, incluir_locales=True, claves_foraneas=False)
+        self.bd.insertar_tablas(contenido)
 
     # ------------------------------------------------------------------
     # Credenciales recordadas (ingreso sin conexión)
@@ -100,6 +124,21 @@ class BaseDatosLocal(RepositorioTutor):
     def guardar_preferencia(self, clave: str, valor: str) -> None:
         self.bd.insertar("preferencias", {"clave": clave, "valor": valor}, reemplazar=True)
 
+    # Datos de personas que el teléfono guarda para funcionar sin internet (la materia y las preferencias no).
+    TABLAS_PERSONALES = ("docentes_asignatura", "avisos_leidos", "avisos", "asistencia", "asistencia_dias", "eventos", "intentos",
+                         "refuerzos", "calificaciones", "estudiantes", "cursos", "usuarios", "colegios", "credenciales")
+
+    def borrar_datos_personales(self) -> None:
+        """Para teléfonos compartidos: borra cuentas, notas, avisos y todo dato de personas. Solo se permite sin
+        cambios pendientes, para no perder nada que aún no llegó al servidor. La materia queda (no es personal)."""
+        if self.cantidad_pendientes():
+            raise ValueError("Hay cambios sin enviar al servidor: conéctate a internet antes de borrar los datos.")
+        with self.bd.transaccion():
+            for tabla in self.TABLAS_PERSONALES:
+                self.bd.ejecutar(f"DELETE FROM {tabla}")
+            self.bd.ejecutar("DELETE FROM temas WHERE curso_id IS NOT NULL")      # temas propios de un curso
+            self.bd.ejecutar("DELETE FROM preferencias WHERE clave LIKE 'usuario.%'")
+
     def id_local(self, tabla: str) -> int:
         """Id negativo para registros creados en el teléfono (no chocan con los del servidor)."""
         minimo = int(self.bd.valor(f"SELECT MIN(id) FROM {tabla}", defecto=0))
@@ -113,6 +152,16 @@ class BaseDatosLocal(RepositorioTutor):
     # ------------------------------------------------------------------
     # Descarga desde el servidor
     # ------------------------------------------------------------------
+    def _guardar_filas(self, tabla: str, filas: list[dict], reemplazar: bool = False) -> None:
+        """Guarda lo que llegó del servidor ignorando columnas que este teléfono aún no conoce. Así, si el servidor
+        se actualiza a una versión con columnas nuevas antes que la app, la sincronización sigue funcionando."""
+        if not filas:
+            return
+        if tabla not in self._columnas:
+            self._columnas[tabla] = columnas_existentes(self.bd, tabla)
+        conocidas = self._columnas[tabla]
+        self.bd.insertar_varios(tabla, [{k: v for k, v in f.items() if k in conocidas} for f in filas], reemplazar)
+
     def _quitar_lo_que_ya_no_llega(self, paquete: PaqueteDatos) -> None:
         """
         Borra de la copia local lo que el servidor YA NO le asigna a esta persona: un estudiante dado de baja o que
@@ -129,10 +178,17 @@ class BaseDatosLocal(RepositorioTutor):
             for tabla in ("calificaciones", "refuerzos", "intentos", "asistencia"):
                 self.bd.ejecutar(f"DELETE FROM {tabla} WHERE estudiante_id = ?", (estudiante_id,))
             self.bd.ejecutar("DELETE FROM estudiantes WHERE usuario_id = ?", (estudiante_id,))
-        # Cursos que esta persona tenía a cargo y el servidor ya no le entrega (reasignados a otra docente).
+        # Cursos que esta persona tenía (a cargo o con una asignatura) y el servidor ya no le entrega.
         vigentes_cursos = {int(c) for c in paquete.curso_ids}
-        for curso in self.bd.consultar("SELECT id FROM cursos WHERE docente_id = ?", (paquete.usuario_id,)):
+        antes = self.bd.consultar("SELECT id FROM cursos WHERE docente_id = ? UNION "
+                                  "SELECT curso_id AS id FROM docentes_asignatura WHERE docente_id = ?",
+                                  (paquete.usuario_id, paquete.usuario_id))
+        for curso in antes:
             if int(curso["id"]) not in vigentes_cursos:        # en Python: «NOT IN (vacío)» no funciona bien en SQL
+                for fila in self.bd.consultar("SELECT usuario_id FROM estudiantes WHERE curso_id = ?", (curso["id"],)):
+                    for tabla in ("calificaciones", "refuerzos", "intentos", "asistencia"):
+                        self.bd.ejecutar(f"DELETE FROM {tabla} WHERE estudiante_id = ?", (fila["usuario_id"],))
+                    self.bd.ejecutar("DELETE FROM estudiantes WHERE usuario_id = ?", (fila["usuario_id"],))
                 self.bd.ejecutar("DELETE FROM asistencia_dias WHERE curso_id = ?", (curso["id"],))
                 self.bd.ejecutar("DELETE FROM eventos WHERE curso_id = ?", (curso["id"],))
                 self.bd.ejecutar("DELETE FROM cursos WHERE id = ?", (curso["id"],))
@@ -157,26 +213,28 @@ class BaseDatosLocal(RepositorioTutor):
                 for tabla in ("preguntas", "ejemplos", "temas", "asignaturas"):
                     self.bd.ejecutar(f"DELETE FROM {tabla}")
                 for tabla in ("asignaturas", "temas", "ejemplos", "preguntas"):
-                    self.bd.insertar_varios(tabla, getattr(paquete, tabla))
+                    self._guardar_filas(tabla, getattr(paquete, tabla))
             self._quitar_lo_que_ya_no_llega(paquete)
-            self.bd.insertar_varios("colegios", paquete.colegios, reemplazar=True)
-            self.bd.insertar_varios("usuarios", [dict(f, clave_hash="") for f in paquete.usuarios], reemplazar=True)
-            self.bd.insertar_varios("cursos", paquete.cursos, reemplazar=True)
-            self.bd.insertar_varios("estudiantes", paquete.estudiantes, reemplazar=True)
+            self._guardar_filas("colegios", paquete.colegios, reemplazar=True)
+            self._guardar_filas("usuarios", [dict(f, clave_hash="") for f in paquete.usuarios], reemplazar=True)
+            self._guardar_filas("cursos", paquete.cursos, reemplazar=True)
+            self.bd.ejecutar("DELETE FROM docentes_asignatura WHERE docente_id = ?", (paquete.usuario_id,))
+            self._guardar_filas("docentes_asignatura", paquete.docentes_asignatura, reemplazar=True)
+            self._guardar_filas("estudiantes", paquete.estudiantes, reemplazar=True)
             for tabla in ("calificaciones", "refuerzos", "intentos"):
                 self._borrar_donde(tabla, "estudiante_id", paquete.estudiante_ids)
-                self.bd.insertar_varios(tabla, getattr(paquete, tabla), reemplazar=True)
+                self._guardar_filas(tabla, getattr(paquete, tabla), reemplazar=True)
             self._borrar_donde("avisos", "curso_id", paquete.curso_ids)
-            self.bd.insertar_varios("avisos", paquete.avisos, reemplazar=True)
+            self._guardar_filas("avisos", paquete.avisos, reemplazar=True)
             self._borrar_donde("avisos_leidos", "aviso_id", [a["id"] for a in paquete.avisos])
             self.bd.ejecutar("DELETE FROM avisos_leidos WHERE usuario_id = ?", (paquete.usuario_id,))
-            self.bd.insertar_varios("avisos_leidos", paquete.lecturas, reemplazar=True)
+            self._guardar_filas("avisos_leidos", paquete.lecturas, reemplazar=True)
             # Calendario: se reemplaza por lo que manda el servidor (un evento dado de baja o una lista corregida
             # desaparecen o cambian solos). Los eventos son del colegio de la persona.
             self._borrar_donde("asistencia_dias", "curso_id", paquete.curso_ids)
-            self.bd.insertar_varios("asistencia_dias", paquete.asistencia_dias, reemplazar=True)
+            self._guardar_filas("asistencia_dias", paquete.asistencia_dias, reemplazar=True)
             self._borrar_donde("asistencia", "estudiante_id", paquete.estudiante_ids)
-            self.bd.insertar_varios("asistencia", paquete.asistencia, reemplazar=True)
+            self._guardar_filas("asistencia", paquete.asistencia, reemplazar=True)
             self._borrar_eventos_del_colegio(paquete)
-            self.bd.insertar_varios("eventos", paquete.eventos, reemplazar=True)
+            self._guardar_filas("eventos", paquete.eventos, reemplazar=True)
         return True

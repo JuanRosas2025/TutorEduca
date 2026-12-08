@@ -87,7 +87,111 @@ def generar(base_datos: str = "tutor_educa", produccion: bool = False) -> str:
     return "\n".join(lineas) + "\n"
 
 
+TEMAS_DE_LA_0_9 = {"mat-fracciones", "mat-enteros", "mat-porcentajes", "mat-potencias", "mat-ecuaciones",
+                   "mat-proporcionalidad", "mat-pitagoras"}
+
+
+def generar_migracion_0_10(base_datos: str = "tutor_educa") -> str:
+    """
+    SQL para pasar UNA base de la versión 0.9 a la 0.10 (todas las asignaturas y materia propia de las docentes)
+    sin perder nada: agrega las columnas nuevas de ``temas``, acepta «verdadero o falso» y carga los temas nuevos.
+    Una instalación nueva NO lo necesita: ``tutor_educa_produccion.sql`` ya trae todo.
+    """
+    from models.contenido.materia import a_filas, cargar_materia
+    from models.datos.esquema import TABLAS_POR_NOMBRE
+
+    temas = TABLAS_POR_NOMBRE["temas"]
+    nuevas = [c for c in temas.columnas if c.nombre in ("curso_id", "creado_por", "activo", "actualizado_en")]
+    tipo = next(c for c in TABLAS_POR_NOMBRE["preguntas"].columnas if c.nombre == "tipo")
+    lineas = [
+        "-- ===============================================================",
+        "-- Tutor Educa: migración de la versión 0.9 a la 0.10 (todas las asignaturas y materia de las docentes)",
+        f"-- Generado el {date.today():%d-%m-%Y} con herramientas/generar_sql_mysql.py --migracion-0.10",
+        "--",
+        "-- Qué hace: agrega 4 columnas a «temas», acepta preguntas de verdadero o falso y carga los temas de Lenguaje,",
+        "-- Ciencias Naturales e Historia. NO borra ni cambia notas, cuentas, cursos, pruebas ni avisos.",
+        "-- Ejecútalo UNA sola vez. Si dice «Duplicate column name 'curso_id'», ya estaba aplicada: no hagas nada.",
+        "-- Antes de ejecutarlo, toma un respaldo (snapshot) de la base en Lightsail.",
+        "-- ===============================================================",
+        "",
+        "SET NAMES utf8mb4;",
+        "-- Sin «USE»: elige tú la base antes de ejecutarlo (USE tutor_educa; o USE tutor_pruebas; en el de prueba).",
+        "-- Así nunca se migra la base equivocada. Si no elegiste ninguna, MySQL responde «No database selected».",
+        "-- Los ALTER TABLE se guardan al instante (MySQL no los deshace): por eso pide un respaldo antes.",
+        "START TRANSACTION;",
+        "",
+        "ALTER TABLE temas " + ", ".join(f"ADD COLUMN {c.definicion('mysql')}" for c in nuevas) + ";",
+        "ALTER TABLE temas ADD CONSTRAINT fk_temas_curso FOREIGN KEY (curso_id) REFERENCES cursos(id);",
+        f"ALTER TABLE preguntas MODIFY COLUMN {tipo.definicion('mysql')};",
+        "UPDATE asignaturas SET tiene_tutor = 1 WHERE id IN ('len', 'cie', 'his');",
+        "",
+    ]
+    ordenes: dict[str, int] = {}
+    for asignatura, tema in cargar_materia():
+        ordenes[asignatura] = ordenes.get(asignatura, 0) + 1
+        if tema["id"] in TEMAS_DE_LA_0_9:
+            continue
+        fila, ejemplos, preguntas = a_filas(asignatura, tema, ordenes[asignatura], 0, 0)
+        lineas.append(f"-- {asignatura}: {tema['titulo']}")
+        for tabla, filas in (("temas", [fila]), ("ejemplos", ejemplos), ("preguntas", preguntas)):
+            for f in filas:
+                f = {k: v for k, v in f.items() if not (tabla != "temas" and k == "id")}   # id automático
+                lineas.append(f"INSERT INTO {tabla} ({', '.join(f)}) VALUES ({', '.join(literal(v) for v in f.values())});")
+        lineas.append("")
+    lineas.append("COMMIT;")
+    return "\n".join(lineas) + "\n"
+
+
+def generar_migracion_0_11(base_datos: str = "tutor_educa") -> str:
+    """
+    SQL para pasar una base de la 0.10 a la 0.11 (notas desde la app y docentes de asignatura) sin perder nada.
+    Desde la 0.9: primero ``migracion_0.9_a_0.10.sql`` y después este.
+    """
+    from models.datos.esquema import TABLAS_POR_NOMBRE
+
+    notas = TABLAS_POR_NOMBRE["calificaciones"]
+    nuevas = [c for c in notas.columnas if c.nombre in ("codigo", "registrado_por", "registrado_en")]
+    tabla_nueva = TABLAS_POR_NOMBRE["docentes_asignatura"].sentencias("mysql")[0]
+    lineas = [
+        "-- ===============================================================",
+        "-- Tutor Educa: migración de la versión 0.10 a la 0.11 (notas desde la app y docentes de asignatura)",
+        f"-- Generado el {date.today():%d-%m-%Y} con herramientas/generar_sql_mysql.py --migracion-0.11",
+        "--",
+        "-- Qué hace: agrega 3 columnas a «calificaciones» (para corregir una nota desde el teléfono), le da un código a",
+        "-- cada nota que ya existe y crea la tabla «docentes_asignatura». NO borra ni cambia notas, cuentas ni cursos.",
+        "-- Si la base está en la 0.9, ejecuta ANTES migracion_0.9_a_0.10.sql.",
+        "-- Ejecútalo UNA sola vez. Si dice «Duplicate column name 'codigo'», ya estaba aplicada: no hagas nada.",
+        "-- Antes de ejecutarlo, toma un respaldo (snapshot) de la base en Lightsail.",
+        "-- ===============================================================",
+        "",
+        "SET NAMES utf8mb4;",
+        "-- Sin «USE»: elige tú la base antes de ejecutarlo (USE tutor_educa; o USE tutor_pruebas; en el de prueba).",
+        "-- Así nunca se migra la base equivocada. Si no elegiste ninguna, MySQL responde «No database selected».",
+        "START TRANSACTION;",
+        "",
+        "ALTER TABLE calificaciones " + ", ".join(f"ADD COLUMN {c.definicion('mysql')}" for c in nuevas) + ";",
+        "ALTER TABLE calificaciones ADD CONSTRAINT fk_calificaciones_registrado FOREIGN KEY (registrado_por) "
+        "REFERENCES usuarios(id);",
+        "UPDATE calificaciones SET codigo = CONCAT('nota-', id) WHERE codigo IS NULL;",
+        "",
+        tabla_nueva + ";",
+        "",
+        "COMMIT;",
+    ]
+    return "\n".join(lineas) + "\n"
+
+
 if __name__ == "__main__":
+    if "--migracion-0.11" in sys.argv[1:]:
+        destino = RAIZ / "database" / "migracion_0.10_a_0.11.sql"
+        destino.write_text(generar_migracion_0_11(), encoding="utf-8")
+        print(f"Listo: {destino.relative_to(RAIZ)}")
+        sys.exit(0)
+    if "--migracion-0.10" in sys.argv[1:]:
+        destino = RAIZ / "database" / "migracion_0.9_a_0.10.sql"
+        destino.write_text(generar_migracion_0_10(), encoding="utf-8")
+        print(f"Listo: {destino.relative_to(RAIZ)}")
+        sys.exit(0)
     es_produccion = "--produccion" in sys.argv[1:]
     destino = RAIZ / "database" / ("tutor_educa_produccion.sql" if es_produccion else "tutor_educa_mysql.sql")
     destino.parent.mkdir(exist_ok=True)

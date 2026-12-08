@@ -2,7 +2,8 @@
 Pantalla principal del docente.
 
 Pestañas:
-- Mi curso: estudiantes con su promedio de Matemáticas y quiénes necesitan refuerzo.
+- Mi curso: estudiantes con su promedio (Matemáticas u otra asignatura elegida), quiénes necesitan refuerzo y
+  «Poner notas». Una docente de asignatura (0.11) solo ve su asignatura en ese curso.
 - Asistencia: pasar lista (solo se marca a quien faltó), calendario del curso con feriados y eventos.
 - Temas: desbloquear materia para un grupo (los que necesitan refuerzo o todo el curso).
 - Avisos: escribir mensajes a los apoderados y ver quién los leyó.
@@ -28,7 +29,7 @@ from services import calendario
 from services.textos import inclusivo
 from views.calendario_vista import CalendarioMes, abrir_evento_nuevo, abrir_lista_del_dia, lista_eventos
 from views.opinion_screen import boton_opinion
-from views.componentes import (Avatar, Boton, CampoTexto, Chip, Columna, EstadoVacio, Etiqueta, Fila, FilaLista,
+from views.componentes import (Avatar, Boton, CajaNota, CampoTexto, Chip, Columna, EstadoVacio, Etiqueta, Fila, FilaLista,
                            InsigniaIcono, Interruptor, Metrica, Separador, Superficie, TarjetaTocable, Texto,
                            encabezado_seccion, insignia_nota_tendencia, leyenda_notas)
 from views.dialogos import Dialogo
@@ -51,6 +52,7 @@ class PantallaDocente(PantallaConPestanas):
         self.curso = None
         self.cursos = []          # todos los cursos de la docente
         self.curso_id = None      # el que eligió (solo importa si tiene más de uno)
+        self.asignatura_vista = None   # de qué asignatura se muestran promedios y riesgo en «Mi curso»
         self.fichas = []
         self.filtro = "todos"
         self.orden = "menor"    # "menor" (de la nota más baja a la más alta), "mayor" o "nombre"
@@ -72,7 +74,21 @@ class PantallaDocente(PantallaConPestanas):
         self.cursos = self.app.datos.cursos_docente()
         self.curso = curso_activo(self.cursos, self.curso_id)
         self.fichas = self.app.datos.fichas_curso(self.curso.id) if self.curso else []
+        permitidas = [a.id for a in self.app.datos.asignaturas_del_curso(self.curso)] if self.curso else []
+        if self.asignatura_vista not in permitidas:
+            self.asignatura_vista = "mat" if "mat" in permitidas and self.curso.es_jefatura else \
+                (permitidas[0] if permitidas else "mat")
         super().actualizar()
+
+    # --- Profesor jefe o docente de asignatura (0.11) -------------------------------------------------------
+    def _nombre_asignatura(self, asignatura_id: str | None = None) -> str:
+        asignatura = self.app.datos.asignatura(asignatura_id or self.asignatura_vista)
+        return asignatura.nombre if asignatura else "la asignatura"
+
+    def _rol_en_curso(self, curso) -> str:
+        if curso.es_jefatura:
+            return "Profesor/a jefe"
+        return ", ".join(self._nombre_asignatura(a) for a in curso.solo_asignaturas)
 
     def titulo(self) -> str:
         return f"Hola, {self.app.usuario.primer_nombre}"
@@ -100,22 +116,25 @@ class PantallaDocente(PantallaConPestanas):
     # ------------------------------------------------------------------
     def _barra_curso(self, c) -> None:
         """Curso actual y acceso para cambiarlo, arriba de cada pestaña."""
-        fila = Fila(spacing=dp(10), size_hint_y=None, height=dp(36))
-        fila.add_widget(Texto(self.curso.nombre, tamano=15, fuente=Tipografia.SEMI, pos_hint=CENTRO))
+        fila = Fila(spacing=dp(10), size_hint_y=None, height=dp(40))
+        textos = Columna(spacing=0, pos_hint=CENTRO)
+        textos.add_widget(Texto(self.curso.nombre, tamano=15, fuente=Tipografia.SEMI))
+        textos.add_widget(Texto(self._rol_en_curso(self.curso), tamano=12, color_texto=Paleta.TINTA_SUAVE))
+        fila.add_widget(textos)
         fila.add_widget(Chip("Cambiar curso", icono="arrow-left-right", acento=self.ACENTO,
                              al_presionar=self._cambiar_curso, pos_hint=CENTRO))
         c.add_widget(fila)
 
     def _selector_cursos(self, c) -> None:
         c.add_widget(encabezado_seccion("¿Con qué curso quieres trabajar?",
-                                        "Primero los que tienen más estudiantes bajo 5,0 en Matemáticas."))
+                                        "Primero los que tienen más estudiantes bajo 5,0."))
         for resumen in ordenar_resumenes(self.app.datos.resumen_cursos()):
             tarjeta = TarjetaTocable(spacing=dp(8), al_presionar=lambda r=resumen: self._elegir_curso(r.curso.id))
             cabecera = Fila(spacing=dp(12))
             cabecera.add_widget(InsigniaIcono("users", tinta=self.ACENTO, lado=42, pos_hint=CENTRO))
             textos = Columna(spacing=dp(2), pos_hint=CENTRO)
             textos.add_widget(Texto(resumen.curso.nombre, tamano=16.5, fuente=Tipografia.SEMI))
-            textos.add_widget(Texto(f"{resumen.estudiantes} "
+            textos.add_widget(Texto(f"{self._rol_en_curso(resumen.curso)} · {resumen.estudiantes} "
                                     f"{'estudiante' if resumen.estudiantes == 1 else 'estudiantes'}",
                                     tamano=13, color_texto=Paleta.TINTA_SUAVE))
             cabecera.add_widget(textos)
@@ -139,6 +158,7 @@ class PantallaDocente(PantallaConPestanas):
 
     def _elegir_curso(self, curso_id: int) -> None:
         self.curso_id = curso_id
+        self.asignatura_vista = None
         self.filtro = "todos"
         self._borrador["destinatario"] = None      # el destinatario era un estudiante del curso anterior
         self.pestana = self.PESTANAS[0][0]
@@ -157,8 +177,10 @@ class PantallaDocente(PantallaConPestanas):
     def _para_hoy(self, c) -> None:
         """Lo que conviene hacer ahora, a uno o dos toques. Pensado para que la app ahorre trabajo."""
         datos = self.app.datos
-        sin_refuerzo = en_riesgo_sin_refuerzo(self.fichas)
-        sugerido = tema_sugerido(self.fichas, datos.temas())
+        asignatura = self.asignatura_vista
+        temas = [t for t in datos.temas(asignatura) if t.curso_id is None or t.curso_id == self.curso.id]
+        sin_refuerzo = en_riesgo_sin_refuerzo(self.fichas, asignatura, {t.id for t in temas})
+        sugerido = tema_sugerido(self.fichas, temas, asignatura)
         tema = datos.tema(sugerido.tema_id) if sugerido else None
         pendientes = avisos_sin_confirmar(datos.avisos_curso(self.curso.id), self.fichas)
 
@@ -256,28 +278,44 @@ class PantallaDocente(PantallaConPestanas):
     def pestana_curso(self, c) -> None:
         if self._sin_curso(c):
             return
-        promedios = [p for p in (f.promedio("mat") for f in self.fichas) if p is not None]
+        asignatura = self.asignatura_vista
+        nombre_asignatura = self._nombre_asignatura()
+        promedios = [p for p in (f.promedio(asignatura) for f in self.fichas) if p is not None]
         promedio_curso = promedio(promedios)
-        necesitan = [f for f in self.fichas if f.necesita_refuerzo]
+        necesitan = [f for f in self.fichas if f.necesita_refuerzo_en(asignatura)]
         logrados = sum(1 for f in self.fichas for r in f.refuerzos_activos if r.estado == EstadoRefuerzo.LOGRADO)
 
         self._para_hoy(c)
 
-        acciones = Fila(spacing=dp(10))
-        acciones.add_widget(Boton("Agregar estudiante", icono="user-plus", acento=self.ACENTO, alto=44, tamano=14,
-                                  al_presionar=lambda: abrir_estudiante_nuevo(self.app, self.curso)))
-        acciones.add_widget(Boton("Dados de baja", icono="archive", variante="contorno", acento=self.ACENTO, alto=44,
-                                  tamano=14, al_presionar=lambda: abrir_bajas(self.app)))
-        c.add_widget(acciones)
+        c.add_widget(Boton("Poner notas", icono="notebook-pen", acento=self.ACENTO, alto=48, tamano=15,
+                           al_presionar=lambda: self.app.ir_a("notas", curso_id=self.curso.id,
+                                                              asignatura_id=self.asignatura_vista)))
+        if self.curso.es_jefatura:            # las cuentas de estudiantes las maneja el profesor jefe
+            acciones = Fila(spacing=dp(10))
+            acciones.add_widget(Boton("Agregar estudiante", icono="user-plus", variante="contorno", acento=self.ACENTO,
+                                      alto=44, tamano=14, al_presionar=lambda: abrir_estudiante_nuevo(self.app, self.curso)))
+            acciones.add_widget(Boton("Dados de baja", icono="archive", variante="contorno", acento=self.ACENTO, alto=44,
+                                      tamano=14, al_presionar=lambda: abrir_bajas(self.app)))
+            c.add_widget(acciones)
         c.add_widget(Boton("Calculadora de notas", icono="calculator", variante="contorno", acento=self.ACENTO, alto=44,
                            tamano=14, al_presionar=lambda: self.app.ir_a("calculadora", curso_id=self.curso.id)))
         c.add_widget(boton_opinion(self.app, self.ACENTO))
 
+        permitidas = self.app.datos.asignaturas_del_curso(self.curso)
+        if len(permitidas) > 1:
+            c.add_widget(Texto("Ver notas de:", tamano=13, color_texto=Paleta.TINTA_SUAVE))
+            vista = StackLayout(orientation="lr-tb", size_hint_y=None, spacing=dp(8))
+            vista.bind(minimum_height=vista.setter("height"))
+            for a in permitidas:
+                vista.add_widget(Chip(a.nombre, seleccionado=a.id == asignatura, acento=self.ACENTO, icono=a.icono,
+                                      al_presionar=lambda k=a.id: self._ver_asignatura(k)))
+            c.add_widget(vista)
+
         resumen = Superficie()
         fila = Fila()
         tinta = Paleta.POR_CATEGORIA_NOTA[EscalaNotas.categoria(promedio_curso)][0]
-        fila.add_widget(Metrica(EscalaNotas.formatear(promedio_curso), "Promedio de Matemáticas", tinta=tinta))
-        fila.add_widget(Metrica(str(len(necesitan)), "Bajo 5,0 en Matemáticas",
+        fila.add_widget(Metrica(EscalaNotas.formatear(promedio_curso), f"Promedio de {nombre_asignatura}", tinta=tinta))
+        fila.add_widget(Metrica(str(len(necesitan)), f"Bajo 5,0 en {nombre_asignatura}",
                                 tinta=Paleta.ROJO if necesitan else Paleta.TINTA))
         fila.add_widget(Metrica(str(logrados), "Temas logrados", tinta=Paleta.VERDE))
         resumen.add_widget(fila)
@@ -303,7 +341,7 @@ class PantallaDocente(PantallaConPestanas):
                                   al_presionar=lambda k=clave: self._ordenar(k)))
         c.add_widget(orden)
 
-        mostradas = ordenar_fichas(necesitan if self.filtro == "refuerzo" else self.fichas, self.orden)
+        mostradas = ordenar_fichas(necesitan if self.filtro == "refuerzo" else self.fichas, self.orden, asignatura)
         lista = Superficie(padding=(dp(16), dp(4)), spacing=0)
         for indice, ficha in enumerate(mostradas):
             activos = [r for r in ficha.refuerzos_activos if r.tema]
@@ -318,17 +356,21 @@ class PantallaDocente(PantallaConPestanas):
                 lista.add_widget(Separador())
             lista.add_widget(FilaLista(ficha.estudiante.nombre, detalle,
                                        inicio=Avatar(ficha.estudiante.iniciales, tinta=self.ACENTO, lado=40),
-                                       fin=insignia_nota_tendencia(ficha.promedio("mat"), ficha.tendencia("mat")),
+                                       fin=insignia_nota_tendencia(ficha.promedio(asignatura), ficha.tendencia(asignatura)),
                                        al_presionar=lambda e=ficha.estudiante.id: self.app.ir_a("ficha", estudiante_id=e)))
         if not mostradas:
             lista.add_widget(EstadoVacio("circle-check", "Nadie necesita refuerzo", "Todo el curso tiene "
-                                         "promedio 5,0 o más en Matemáticas.", tinta=Paleta.VERDE))
+                                         f"promedio 5,0 o más en {nombre_asignatura}.", tinta=Paleta.VERDE))
         c.add_widget(lista)
         c.add_widget(leyenda_notas())
-        c.add_widget(Texto("El número es el promedio de Matemáticas. La flecha compara la última nota con las "
+        c.add_widget(Texto(f"El número es el promedio de {nombre_asignatura}. La flecha compara la última nota con las "
                            "anteriores (verde sube, roja baja). Bajo 5,0 se sugiere reforzar. Toca a un "
                            "estudiante para ver su ficha y desbloquearle temas.", tamano=12,
                            color_texto=Paleta.TINTA_TENUE))
+
+    def _ver_asignatura(self, asignatura_id: str) -> None:
+        self.asignatura_vista = asignatura_id
+        self.dibujar_pestana(conservar_posicion=True)
 
     def _filtrar(self, filtro: str) -> None:
         self.filtro = filtro
@@ -349,6 +391,16 @@ class PantallaDocente(PantallaConPestanas):
         if vista is None:
             return
         hoy = datos.hoy()
+        if not self.curso.es_jefatura:        # la lista y los sábados son del profesor jefe
+            c.add_widget(CajaNota("Asistencia", "La lista del curso la pasa el profesor jefe. Aquí puedes ver y "
+                                  "agregar eventos del curso, como pruebas de tu asignatura.", icono="info",
+                                  tinta=self.ACENTO, fondo=Paleta.PIZARRA_SUAVE))
+            c.add_widget(lista_eventos(vista, hoy, self.ACENTO, "Próximos eventos del curso", al_baja=self._baja_evento,
+                                       solo_de=self.app.usuario.id, vacio="Todavía no hay eventos."))
+            c.add_widget(Boton("Agregar evento", icono="calendar-plus", variante="contorno", acento=self.ACENTO,
+                               alto=44, tamano=14,
+                               al_presionar=lambda: abrir_evento_nuevo(self.app, self.curso, hoy, self.actualizar)))
+            return
         self._tarjeta_lista_de_hoy(c, vista, hoy)
 
         tarjeta = Superficie(spacing=dp(10))
@@ -459,36 +511,44 @@ class PantallaDocente(PantallaConPestanas):
             return
         c.add_widget(Texto("Desbloquea la materia que quieres reforzar. Tus estudiantes podrán leerla y "
                            "practicar incluso sin internet.", tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
-        for tema in self.app.datos.temas():
-            con_tema = [f for f in self.fichas if tiene_tema(f, tema.id)]
-            logrados = [f for f in con_tema if any(r.tema_id == tema.id and r.activo and
-                                                   r.estado == EstadoRefuerzo.LOGRADO for r in f.refuerzos)]
-            tarjeta = Superficie(spacing=dp(12))
-            cabecera = Fila(spacing=dp(12))
-            cabecera.add_widget(InsigniaIcono(tema.icono, tinta=self.ACENTO, lado=44, pos_hint=CENTRO))
-            textos = Columna(spacing=dp(2), pos_hint=CENTRO)
-            textos.add_widget(Texto(tema.titulo, tamano=15.5, fuente=Tipografia.SEMI))
-            textos.add_widget(Texto(tema.nivel, tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
-            cabecera.add_widget(textos)
-            tarjeta.add_widget(cabecera)
-            if con_tema:
-                n = len(con_tema)
-                estado = f"Desbloqueado para {n} {'estudiante' if n == 1 else 'estudiantes'}"
-                if logrados:
-                    estado += f"; {len(logrados)} ya {'lo logró' if len(logrados) == 1 else 'lo lograron'}"
-            else:
-                estado = "Aún no se ha desbloqueado"
-            tarjeta.add_widget(Texto(estado + ".", tamano=13, color_texto=Paleta.TINTA_SUAVE))
-            botones = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(10))
-            botones.add_widget(Boton("Vista previa", icono="eye", variante="contorno", acento=self.ACENTO, alto=44,
-                                     tamano=14, al_presionar=lambda t=tema.id: self.app.abrir_leccion(t, vista_previa=True)))
-            botones.add_widget(Boton("Desbloquear", icono="lock-open", acento=self.ACENTO, alto=44, tamano=14,
-                                     al_presionar=lambda t=tema: self._dialogo_desbloqueo(t)))
-            tarjeta.add_widget(botones)
-            c.add_widget(tarjeta)
+        permitidas = {a.id for a in self.app.datos.asignaturas_del_curso(self.curso)}
+        for asignatura, temas in self.app.datos.temas_por_asignatura(self.curso.id):
+            if asignatura.id not in permitidas:
+                continue
+            c.add_widget(encabezado_seccion(asignatura.nombre))
+            for tema in temas:
+                self._tarjeta_tema(c, tema)
+
+    def _tarjeta_tema(self, c, tema) -> None:
+        con_tema = [f for f in self.fichas if tiene_tema(f, tema.id)]
+        logrados = [f for f in con_tema if any(r.tema_id == tema.id and r.activo and
+                                               r.estado == EstadoRefuerzo.LOGRADO for r in f.refuerzos)]
+        tarjeta = Superficie(spacing=dp(12))
+        cabecera = Fila(spacing=dp(12))
+        cabecera.add_widget(InsigniaIcono(tema.icono, tinta=self.ACENTO, lado=44, pos_hint=CENTRO))
+        textos = Columna(spacing=dp(2), pos_hint=CENTRO)
+        textos.add_widget(Texto(tema.titulo, tamano=15.5, fuente=Tipografia.SEMI))
+        textos.add_widget(Texto(self.app.datos.etiqueta_tema(tema), tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
+        cabecera.add_widget(textos)
+        tarjeta.add_widget(cabecera)
+        if con_tema:
+            n = len(con_tema)
+            estado = f"Desbloqueado para {n} {'estudiante' if n == 1 else 'estudiantes'}"
+            if logrados:
+                estado += f"; {len(logrados)} ya {'lo logró' if len(logrados) == 1 else 'lo lograron'}"
+        else:
+            estado = "Aún no se ha desbloqueado"
+        tarjeta.add_widget(Texto(estado + ".", tamano=13, color_texto=Paleta.TINTA_SUAVE))
+        botones = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(10))
+        botones.add_widget(Boton("Vista previa", icono="eye", variante="contorno", acento=self.ACENTO, alto=44,
+                                 tamano=14, al_presionar=lambda t=tema.id: self.app.abrir_leccion(t, vista_previa=True)))
+        botones.add_widget(Boton("Desbloquear", icono="lock-open", acento=self.ACENTO, alto=44, tamano=14,
+                                 al_presionar=lambda t=tema: self._dialogo_desbloqueo(t)))
+        tarjeta.add_widget(botones)
+        c.add_widget(tarjeta)
 
     def _dialogo_desbloqueo(self, tema) -> None:
-        necesitan = [f for f in self.fichas if f.necesita_refuerzo and not tiene_tema(f, tema.id)]
+        necesitan = [f for f in self.fichas if f.necesita_refuerzo_en(tema.asignatura_id) and not tiene_tema(f, tema.id)]
         todos = [f for f in self.fichas if not tiene_tema(f, tema.id)]
         eleccion = {"grupo": "necesitan" if necesitan else "todos"}
         contenido = Columna(spacing=dp(12))

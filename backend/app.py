@@ -24,6 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend import VERSION
 from backend.ajustes import Ajustes
+from backend.derechos import Derechos
+from backend.materia import Materia
+from models.contenido.materia import MateriaInvalida
 from backend.alertas import Alertas, registrar_consentimiento
 from backend.cuentas import MENSAJE_CODIGO, Cuentas, ErrorAlta
 from backend.ia import ErrorUsoIA, ServicioIAServidor
@@ -126,6 +129,11 @@ class CursoPatch(Estricto):
     clases_sabado: bool | None = None
 
 
+class DocenteAsignaturaIn(Estricto):
+    docente_id: int
+    asignatura_id: str = Field(min_length=1, max_length=10)
+
+
 class EventoIn(Estricto):
     titulo: str = Field(min_length=1, max_length=120)
     tipo: str = Field(max_length=12)
@@ -181,6 +189,29 @@ class ContactosIn(Estricto):
 class ConsentimientoIn(Estricto):
     uso: bool
     ia: bool
+
+
+class TemaNuevoIn(BaseModel):
+    asignatura_id: str = Field(min_length=1, max_length=10)
+    curso_id: int
+    tema: dict
+
+
+class TemaEditadoIn(BaseModel):
+    curso_id: int | None = None
+    tema: dict
+
+
+class EliminarDatosIn(Estricto):
+    confirmacion: str = Field(min_length=1, max_length=120)
+
+
+class ArchivarIn(Estricto):
+    activo: bool
+
+
+class CopiarIn(Estricto):
+    curso_id: int
 
 
 class InterruptorIn(Estricto):
@@ -462,6 +493,63 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
         return gestionar_alertas(actor, "consentimiento.fijar", lambda _a: registrar_consentimiento(
             servidor(), actor, estudiante_id, datos.uso, datos.ia))
 
+    # --- Materia propia de cada docente (editor del panel web) -----------------------------------------------
+    def editor_materia(usuario: Usuario = Depends(usuario_actual)) -> Usuario:
+        if usuario.rol not in (Rol.DOCENTE, Rol.ADMIN):
+            raise _error(403, "La materia la editan las docentes y los administradores de cada colegio.")
+        return usuario
+
+    def gestionar_materia(actor: Usuario, accion: str, funcion):
+        try:
+            resultado = funcion(Materia(servidor()))
+        except MateriaInvalida as error:
+            raise HTTPException(422, {"mensaje": "El tema tiene errores. Revísalos y vuelve a guardar.",
+                                      "errores": error.errores[:30]})
+        except ErrorPermiso as error:
+            auditoria.warning("materia denegado actor=%s accion=%s", actor.id, accion)
+            raise _error(403, str(error))
+        except ErrorDatos as error:
+            raise _error(422, str(error))
+        except ErrorConexion:
+            raise _error(503, "El servidor no puede conectarse a la base de datos.")
+        auditoria.info("materia ok actor=%s accion=%s", actor.id, accion)
+        return resultado
+
+    @app.get("/materia")
+    def materia_listar(actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "listar", lambda m: m.listar(actor))
+
+    @app.get("/materia/{tema_id}")
+    def materia_obtener(tema_id: str, actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "obtener", lambda m: m.obtener(actor, tema_id))
+
+    @app.post("/materia")
+    def materia_crear(datos: TemaNuevoIn, actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "crear", lambda m: m.crear(actor, datos.asignatura_id, datos.curso_id, datos.tema))
+
+    @app.put("/materia/{tema_id}")
+    def materia_editar(tema_id: str, datos: TemaEditadoIn, actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "editar", lambda m: m.editar(actor, tema_id, datos.tema, datos.curso_id))
+
+    @app.post("/materia/{tema_id}/archivar")
+    def materia_archivar(tema_id: str, datos: ArchivarIn, actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "archivar", lambda m: m.archivar(actor, tema_id, datos.activo))
+
+    @app.post("/materia/{tema_id}/copiar")
+    def materia_copiar(tema_id: str, datos: CopiarIn, actor: Usuario = Depends(editor_materia)):
+        return gestionar_materia(actor, "copiar", lambda m: m.copiar(actor, tema_id, datos.curso_id))
+
+    # --- Derechos sobre los datos: exportar (acceso y portabilidad) y eliminar (supresión) ------------------
+    @app.get("/admin/usuarios/{usuario_id}/exportar")
+    def derechos_exportar(usuario_id: int, actor: Usuario = Depends(administrador)):
+        return gestionar_alertas(actor, "datos.exportar", lambda _a: Derechos(servidor()).exportar(actor, usuario_id))
+
+    @app.post("/admin/usuarios/{usuario_id}/eliminar-datos")
+    def derechos_eliminar(usuario_id: int, datos: EliminarDatosIn, actor: Usuario = Depends(administrador)):
+        auditoria.warning("datos.eliminar solicitado actor=%s usuario=%s", actor.id, usuario_id)
+        return gestionar_alertas(actor, "datos.eliminar",
+                                 lambda _a: Derechos(servidor()).eliminar(actor, usuario_id, datos.confirmacion))
+
     @app.get("/admin/alertas/contactos")
     def alertas_contactos(colegio_id: int | None = None, actor: Usuario = Depends(administrador)):
         return gestionar_alertas(actor, "contactos.ver", lambda a: a.ver_contactos(actor, colegio_id))
@@ -613,6 +701,21 @@ def crear_app(ajustes: Ajustes | None = None, proveedor_ia=None, reloj=None) -> 
     def admin_cambiar_curso(curso_id: int, datos: CursoPatch, actor: Usuario = Depends(administrador)):
         return gestionar(actor, "cursos.cambiar", lambda c: c.actualizar_curso(
             actor, curso_id, datos.nombre, datos.nivel, datos.docente_id, datos.clases_sabado))
+
+    @app.post("/admin/cursos/{curso_id}/docentes", status_code=201)
+    def admin_agregar_docente_asignatura(curso_id: int, datos: DocenteAsignaturaIn,
+                                         actor: Usuario = Depends(administrador)):
+        return gestionar(actor, "cursos.docente_asignatura", lambda c: c.agregar_docente_asignatura(
+            actor, curso_id, datos.docente_id, datos.asignatura_id))
+
+    @app.delete("/admin/cursos/{curso_id}/docentes/{fila_id}")
+    def admin_quitar_docente_asignatura(curso_id: int, fila_id: int, actor: Usuario = Depends(administrador)):
+        return gestionar(actor, "cursos.docente_asignatura", lambda c: c.quitar_docente_asignatura(
+            actor, curso_id, fila_id))
+
+    @app.get("/admin/asignaturas")
+    def admin_asignaturas(actor: Usuario = Depends(administrador)):
+        return [{"id": a.id, "nombre": a.nombre} for a in servidor().asignaturas()]
 
     # --- Calendario: eventos y feriados del colegio (la docente maneja los de sus cursos desde la app) ----------
     @app.get("/admin/eventos")

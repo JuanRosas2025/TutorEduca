@@ -135,3 +135,36 @@ def procesar_respuesta(texto: str) -> tuple[str, bool, bool]:
 def estimar_tokens(*textos: str) -> int:
     """Cálculo prudente (pesimista): 1 token cada 3 caracteres. Sirve para topes, no para facturar."""
     return sum(len(t) for t in textos) // 3 + 1
+
+
+# ---------------------------------------------------------------------------
+# Aviso que se muestra la primera vez que alguien abre el tutor (y cuando el texto cambia de versión)
+# ---------------------------------------------------------------------------
+VERSION_AVISO_TUTOR = "1"
+
+AVISO_TUTOR = {
+    "estudiante": (
+        ("user-x", "No compartas información personal",
+         "No escribas tu apellido, dirección, teléfono, colegio, contraseñas ni fotos, ni datos de otras personas."),
+        ("bot", "Es una inteligencia artificial, no una persona",
+         "Sabe mucho, pero a veces se equivoca. Si algo no te cuadra, pregúntale a tu profesora."),
+        ("book-open", "Es solo para estudiar", "Si le pides otra cosa, te va a invitar a volver al tema."),
+        ("heart-handshake", "Si algo te pasa, cuéntalo",
+         "Si escribes que alguien te hace daño o que quieres hacerte daño, un adulto de tu colegio se enterará para "
+         "ayudarte. También puedes llamar gratis al 147 (Fono Niños) o al *4141."),
+    ),
+    "apoderado": (
+        ("user-x", "No escriba datos personales",
+         "No escriba nombres completos, RUT, direcciones, teléfonos ni contraseñas. El asistente no los necesita."),
+        ("bot", "Es una inteligencia artificial, no una persona",
+         "Puede equivocarse: ante dudas importantes, consulte a la docente o al colegio."),
+        ("shield", "Qué datos usa",
+         "Para orientarle usa los promedios, la asistencia y los temas de repaso de su estudiante, sin su nombre."),
+    ),
+}
+
+
+def clave_aviso_tutor(usuario_id: int) -> str:
+    """Preferencia del teléfono donde queda la versión del aviso que la persona ya vio («usuario.» = se borra con
+    «Cerrar y borrar mis datos»)."""
+    return f"usuario.{int(usuario_id)}.aviso_tutor"

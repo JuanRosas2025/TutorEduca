@@ -125,3 +125,18 @@ textarea { min-height: 120px; resize: vertical; }
 .casilla { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; }
 .casilla input { width: 20px; height: 20px; }
 .casilla .ayuda { flex-basis: 100%; }
+
+/* Materia: editor de temas */
+#editor-tema fieldset.tarjeta { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; }
+#editor-tema fieldset.tarjeta legend { font-weight: 700; padding: 0 6px; }
+#editor-tema textarea { width: 100%; font: inherit; }
+#errores-tema ul { margin: 6px 0 0 18px; }
+#materia section { margin-top: 18px; }
+.tabla tr.inactiva td { opacity: .6; }
+.insignia:not(.ok):not(.falta):not(.baja) { background: var(--gris-claro); color: var(--tinta-suave); }
+
+/* Docentes de asignatura (0.11) */
+p.ayuda { color: var(--tinta-suave); font-size: .92rem; margin: 0; }
+.lista-simple { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.lista-simple li { display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  padding: .5rem .75rem; border: 1px solid var(--linea, #e2e6ee); border-radius: 10px; }

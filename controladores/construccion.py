@@ -18,6 +18,7 @@ from views.dialogos import Notificador
 from views.estilo import Paleta, Tipografia, color
 from views.apoderado_screen import PantallaApoderado
 from views.calculadora_screen import PantallaCalculadora
+from views.notas_screen import PantallaNotas
 from views.chat_screen import PantallaChat
 from views.docente_screen import PantallaDocente
 from views.estudiante_screen import PantallaEstudiante
@@ -88,7 +89,8 @@ class ConstruccionApp:
         for clase, nombre in ((PantallaIngreso, "ingreso"), (PantallaEstudiante, "estudiante"),
                                 (PantallaLeccion, "leccion"), (PantallaChat, "chat"), (PantallaDocente, "docente"),
                                 (PantallaFichaEstudiante, "ficha"), (PantallaApoderado, "apoderado"),
-                                (PantallaCalculadora, "calculadora"), (PantallaOpinion, "opinion")):
+                                (PantallaCalculadora, "calculadora"), (PantallaOpinion, "opinion"),
+                                (PantallaNotas, "notas")):
             self.gestor.add_widget(clase(self, name=nombre))
 
         # 3. Conexión: se busca el servidor en segundo plano y se revisa cada cierto tiempo.

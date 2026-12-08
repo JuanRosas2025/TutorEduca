@@ -278,6 +278,12 @@ convivencia y la dirección):
 Solo esas dos personas pueden leer el extracto de las alertas (ni siquiera el superadministrador). Si no configuras correo
 (`TUTOR_SMTP_*`), las alertas **solo se ven en el panel**: pide al colegio que lo revise a diario.
 
+### Docentes en el panel: materia propia (rama `materias`, versión 0.10)
+
+Desde la 0.10 las **docentes también ingresan al panel** (`https://TU-DOMINIO/panel`) con su correo y contraseña de la app.
+Solo ven la sección **Materia**: ahí crean temas de refuerzo para sus cursos o copian la materia común para ajustarla.
+Los cambios llegan a los teléfonos del curso en la siguiente sincronización (o al deslizar hacia abajo para actualizar).
+
 ## Paso 12. Conectar la app
 
 Edita `config.json` de la app y vuelve a compilar el APK (workflow de GitHub Actions). Hay tres formas de armar el APK;
@@ -295,6 +301,41 @@ Los respaldos de la base los hace Lightsail solos cada día. **Prueba una restau
 tu base → **Snapshots/Backups** → crear una base nueva desde un respaldo) antes de guardar datos de verdad.
 
 ---
+
+## Actualizar el servidor real a una versión nueva
+
+> **Para pasar a la 0.11 sigue la guía detallada `backend/MIGRAR_A_0.11.md`** (paso a paso, con lo que debe salir en
+> cada comando y cómo volver atrás). Lo de abajo es el resumen.
+
+1. **Pruébala primero en el servidor de prueba** (otra instancia, con su propia base `tutor_pruebas`).
+2. **Toma un respaldo** de la base real: Lightsail → tu base → **Snapshots** → crear. Espera a que diga *Available*.
+3. **Migraciones**: aplica, en orden y **una sola vez**, cada archivo `database/migracion_<antes>_a_<después>.sql` que vaya
+   desde tu versión actual hasta la nueva. Desde la 0.9.x a la 0.11 son dos:
+   `migracion_0.9_a_0.10.sql` y después `migracion_0.10_a_0.11.sql`. Abre la sesión de MySQL como en el paso 8 y escribe:
+
+   ```sql
+   USE tutor_educa;            -- en el servidor de PRUEBA: USE tutor_pruebas;
+   source /d/migracion_0.9_a_0.10.sql
+   source /d/migracion_0.10_a_0.11.sql
+   ```
+
+   Los archivos **no** eligen la base solos (desde la 0.11 no traen `USE`): así nunca se migra la base equivocada. Si
+   responde «No database selected», te faltó el `USE`. Si responde «Duplicate column name», ese archivo ya estaba
+   aplicado: sigue con el siguiente. No borran nada: solo agregan.
+4. Actualiza el código y enciende: `git pull` y `tutor up -d --build`.
+5. Revisa: `tutor exec api python -m backend.revisar` debe decir que la base tiene todas las tablas de la versión nueva.
+6. Prueba en un teléfono: ingresa con una cuenta real y desliza hacia abajo para actualizar.
+
+Si algo falla, restaura el snapshot del paso 2 y vuelve a la versión anterior con `git checkout` + `tutor up -d --build`.
+**Antes de una demostración**, guarda también el APK anterior: si la versión nueva falla, vuelves a la anterior sin apuro.
+
+### Docentes de asignatura (0.11)
+
+En el panel → **Cursos** → **Asignaturas** se agregan las docentes que hacen **una asignatura** en un curso (por ejemplo,
+Lenguaje en 7° B). Esa docente ve el curso en su app, pero **solo las notas, temas y pruebas de su asignatura**, y pone
+notas solo de esa asignatura. La lista de asistencia, los sábados y las cuentas de estudiantes siguen siendo del
+**profesor/a jefe** (el «Profesor/a jefe» del curso, que ve todo). Una misma docente puede ser jefa de un curso y de
+asignatura en otros.
 
 ## Seguridad: lo mínimo que no se debe saltar
 

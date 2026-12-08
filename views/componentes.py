@@ -241,8 +241,36 @@ class Boton(MDButton):
         self.bind(disabled=self._aplicar_estilo, cargando=self._al_cargar)
         if al_presionar:
             self.bind(on_release=lambda *_: al_presionar())
+        # Si el texto no cabe (botón angosto, letra grande del teléfono), primero se quita el ícono y, si aún no
+        # cabe, se achica un poco la letra. Se revisa después de que el layout le da su ancho real.
+        self._icono_oculto = False
+        self._ancho_con_icono = 0.0
+        self._encajar_luego = Clock.create_trigger(self._encajar, 0)
+        self.bind(width=self._encajar_luego)
+        self.etiqueta.bind(texture_size=self._encajar_luego)
         self._actualizar_texto()
         self._aplicar_estilo()
+
+    def _encajar(self, *_):
+        disponible = self.width - dp(20)
+        if disponible <= dp(20) or not self.etiqueta.texture_size[0]:
+            return
+        ancho = self.etiqueta.texture_size[0]
+        if self._icono_oculto and self._ancho_con_icono and self._ancho_con_icono <= disponible:
+            self._icono_oculto = False                # volvió a haber espacio (por ejemplo, al girar el teléfono)
+            self.etiqueta.font_size = sp(self.tamano)
+            self._actualizar_texto()
+            return
+        if ancho <= disponible:
+            return
+        if self.icono and not self._icono_oculto and not self.cargando:
+            self._ancho_con_icono = ancho
+            self._icono_oculto = True
+            self._actualizar_texto()
+            return
+        minimo = sp(self.tamano) * 0.8
+        if self.etiqueta.font_size > minimo + 0.5:
+            self.etiqueta.font_size = max(minimo, self.etiqueta.font_size * disponible / ancho)
 
     def cambiar_texto(self, texto: str, icono: str | None = None) -> None:
         self.texto_base = texto
@@ -256,7 +284,8 @@ class Boton(MDButton):
 
     def _actualizar_texto(self):
         texto = "Un momento…" if self.cargando else self.texto_base
-        icono = Iconos.markup(self.icono, self.tamano + 3) + "  " if (self.icono and not self.cargando) else ""
+        mostrar = self.icono and not self.cargando and not getattr(self, "_icono_oculto", False)
+        icono = Iconos.markup(self.icono, self.tamano + 3) + "  " if mostrar else ""
         self.etiqueta.text = icono + escape_markup(texto)
 
     def _colores(self):

@@ -20,7 +20,7 @@
 
   const estado = { sesion: null, pagina: "personas", colegios: [], colegioId: null, cursos: [], personas: [],
                    docentes: [], filtros: { rol: "", buscar: "", curso: "" }, cargando: false, error: "",
-                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null, opiniones: null, alertas: null, contactos: null, iaEstado: null, admins: [],
+                   errores: null, erroresDias: 30, erroresColegio: "", eventos: [], reloj: null, opiniones: null, alertas: null, contactos: null, iaEstado: null, admins: [], materia: null, editor: null,
                    eventosAnio: new Date().getFullYear() };
 
   // ======================================================================================================
@@ -62,6 +62,7 @@
   function mensajeDeError(datos, codigo) {
     const detalle = datos && datos.detail;
     if (typeof detalle === "string") return detalle;
+    if (detalle && typeof detalle.mensaje === "string") return detalle.mensaje;
     if (Array.isArray(detalle) && detalle.length) {
       const campo = (detalle[0].loc || []).slice(-1)[0];
       return `Revisa los datos${campo ? ` (campo «${campo}»)` : ""}: ${detalle[0].msg || "no son válidos"}.`;
@@ -91,7 +92,11 @@
     }
     let datos = null;
     try { datos = await respuesta.json(); } catch (e) { datos = null; }
-    if (!respuesta.ok) throw new ErrorPanel(mensajeDeError(datos, respuesta.status), respuesta.status);
+    if (!respuesta.ok) {
+      const fallo = new ErrorPanel(mensajeDeError(datos, respuesta.status), respuesta.status);
+      fallo.errores = (datos && datos.detail && Array.isArray(datos.detail.errores)) ? datos.detail.errores : [];
+      throw fallo;
+    }
     return datos;
   }
 
@@ -113,9 +118,9 @@
 
   function aceptarSesion(datos, activando) {
     const rol = datos.usuario.rol;
-    if (rol !== "admin" && rol !== "superadmin") {
+    if (rol !== "admin" && rol !== "superadmin" && rol !== "docente") {
       throw new ErrorPanel((activando ? "Tu cuenta quedó activada. " : "")
-                           + "Este panel es solo para administradores: ingresa desde la app Tutor Educa.", 403);
+                           + "Este panel es para docentes y administradores: ingresa desde la app Tutor Educa.", 403);
     }
     estado.sesion = { acceso: datos.token_acceso, renovacion: datos.token_renovacion, usuario: datos.usuario };
     guardarSesion();
@@ -337,6 +342,7 @@
   // Carga de datos y navegación
   // ======================================================================================================
   const esSuper = () => estado.sesion.usuario.rol === "superadmin";
+  const esDocente = () => estado.sesion.usuario.rol === "docente";
 
   function consulta(parametros) {
     const p = new URLSearchParams();
@@ -356,6 +362,7 @@
 
   async function cargarPagina() {
     estado.error = "";
+    if (estado.pagina === "materia") { estado.materia = await pedir("GET", "/materia"); return; }
     if (estado.pagina === "colegios") { await cargarColegios(); return; }
     if (estado.pagina === "errores") {
       const parametros = { dias: estado.erroresDias };
@@ -385,9 +392,10 @@
         pedir("GET", `/admin/eventos${consulta({ anio: estado.eventosAnio })}`),
         pedir("GET", "/admin/servidor/hora")]);
     } else if (estado.pagina === "cursos") {
-      [estado.cursos, estado.docentes] = await Promise.all([
+      [estado.cursos, estado.docentes, estado.asignaturas] = await Promise.all([
         pedir("GET", `/admin/cursos${consulta()}`),
-        pedir("GET", `/admin/usuarios${consulta({ rol: "docente", limite: LIMITE_PERSONAS })}`)]);
+        pedir("GET", `/admin/usuarios${consulta({ rol: "docente", limite: LIMITE_PERSONAS })}`),
+        pedir("GET", "/admin/asignaturas")]);
     }
   }
 
@@ -398,6 +406,7 @@
   async function ir(pagina) {
     const mia = ++secuencia;
     estado.pagina = pagina;
+    estado.editor = null;
     estado.cargando = true;
     estado.error = "";
     dibujar();
@@ -415,9 +424,9 @@
     dibujar();
     let fallo = null;
     try {
-      await cargarColegios();
+      if (!esDocente()) await cargarColegios();         // las docentes solo usan la sección Materia
       if (mia === secuencia) {
-        estado.pagina = esSuper() && estado.colegioId === null ? "colegios" : "personas";
+        estado.pagina = esDocente() ? "materia" : (esSuper() && estado.colegioId === null ? "colegios" : "personas");
         await cargarPagina();
       }
     } catch (e) { fallo = e; }
@@ -433,9 +442,10 @@
   function dibujar() {
     if (!estado.sesion) return;
     const u = estado.sesion.usuario;
-    const paginas = [["personas", "Personas"], ["cursos", "Cursos"], ["calendario", "Calendario"], ["alertas", "Alertas"],
-                     ["errores", "Errores"]];
-    if (esSuper()) paginas.push(["opiniones", "Opiniones"], ["colegios", "Colegios"]);
+    let paginas = [["personas", "Personas"], ["cursos", "Cursos"], ["materia", "Materia"], ["calendario", "Calendario"],
+                   ["alertas", "Alertas"], ["errores", "Errores"]];
+    if (esSuper()) paginas = paginas.filter(([clave]) => clave !== "materia").concat([["opiniones", "Opiniones"], ["colegios", "Colegios"]]);
+    if (esDocente()) paginas = [["materia", "Materia"]];
 
     let selectorColegio = null;
     if (esSuper() && estado.pagina !== "colegios" && estado.pagina !== "errores") {
@@ -447,7 +457,7 @@
 
     const cabecera = h("header", { clase: "cabecera" },
       h("div", { clase: "marca" }, h("div", { clase: "marca-icono", "aria-hidden": "true" }, "T"),
-        h("div", {}, h("strong", {}, "Tutor Educa"), h("small", {}, u.rol === "admin" ? (u.colegio || "Colegio") : "Plataforma"))),
+        h("div", {}, h("strong", {}, "Tutor Educa"), h("small", {}, u.rol === "superadmin" ? "Plataforma" : (u.colegio || "Colegio")))),
       h("div", { clase: "quien" }, selectorColegio, h("span", {}, `${u.nombre} · ${PERFILES[u.rol]}`),
         h("button", { clase: "boton contorno chico", type: "button", id: "salir", alClick: () => cerrarSesion("Cerraste la sesión.") },
           "Salir")));
@@ -458,6 +468,7 @@
     let contenido;
     if (estado.cargando) contenido = h("p", { clase: "vacio" }, "Cargando…");
     else if (estado.error) contenido = h("div", { clase: "tarjeta" }, h("p", { clase: "error-formulario", role: "alert" }, estado.error));
+    else if (estado.pagina === "materia") contenido = estado.editor ? vistaEditorTema() : vistaMateria();
     else if (estado.pagina === "colegios") contenido = vistaColegios();
     else if (estado.pagina === "errores") contenido = vistaErrores();
     else if (esSuper() && estado.colegioId === null && estado.pagina !== "errores")
@@ -545,6 +556,12 @@
                                  alClick: () => formularioEditarPersona(p) }, "Editar"));
       if (p.rol === "estudiante") botones.push(h("button", { clase: "boton contorno chico", type: "button",
                                  "data-accion": "consentimiento", alClick: () => formularioConsentimiento(p) }, "Consentimiento"));
+      if (p.rol === "estudiante" && !esSuper()) {
+        botones.push(h("button", { clase: "boton contorno chico", type: "button", "data-accion": "exportar-datos",
+                                   alClick: () => exportarDatos(p) }, "Exportar datos"));
+        botones.push(h("button", { clase: "boton contorno chico peligro", type: "button", "data-accion": "eliminar-datos",
+                                   alClick: () => eliminarDatos(p) }, "Eliminar datos"));
+      }
       if (p.activo && !yo) botones.push(h("button", { clase: "boton contorno chico", type: "button", "data-accion": "codigo",
                                                       alClick: () => pedirCodigoNuevo(p) }, "Código nuevo"));
       if (!yo) botones.push(p.activo
@@ -557,6 +574,46 @@
       h("td", { "data-etiqueta": "Detalle" }, detalleDe(p)),
       h("td", { "data-etiqueta": "Estado" }, h("span", { clase: `insignia ${clase}` }, texto)),
       h("td", { "data-etiqueta": "Acciones" }, h("div", { clase: "acciones" }, botones.length ? botones : "—")));
+  }
+
+  // Derechos sobre los datos: el colegio entrega una copia (acceso y portabilidad) o elimina (supresión).
+  async function exportarDatos(p) {
+    try {
+      const datos = await pedir("GET", `/admin/usuarios/${p.id}/exportar`);
+      const texto = JSON.stringify(datos, null, 2);
+      estado.ultimaExportacion = texto;                       // las pruebas automáticas la revisan aquí
+      if (window.URL && URL.createObjectURL) {
+        const enlace = h("a", { href: URL.createObjectURL(new Blob([texto], { type: "application/json" })),
+                                download: `datos-${p.nombre.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ0-9]+/g, "-")}.json` });
+        document.body.append(enlace);
+        enlace.click();
+        enlace.remove();
+      }
+      avisar("Se descargó el archivo con los datos. Entrégalo solo a la persona o a su apoderado/a.", "exito");
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  function eliminarDatos(p) {
+    const nombre = h("input", { type: "text", id: "confirmar-nombre", autocomplete: "off" });
+    const error = h("div", { clase: "error-formulario", role: "alert", hidden: true });
+    const borrar = h("button", { clase: "boton peligro", type: "button", id: "confirmar-eliminar" }, "Eliminar para siempre");
+    const ventana = modal(`Eliminar los datos de ${p.nombre}`, h("div", { clase: "formulario" },
+      h("p", {}, "Se borran su cuenta, notas, asistencia, pruebas, repasos, avisos personales y consentimiento. "
+        + "No se puede deshacer. Antes, exporta sus datos si la familia los quiere conservar."),
+      h("p", { clase: "nota" }, "Las alertas del protocolo de seguridad no se borran desde aquí: el colegio decide qué hacer "
+        + "con ellas con asesoría legal."),
+      h("label", {}, "Para confirmar, escribe su nombre completo", nombre), error), []);
+    ventana.caja.querySelector(".formulario").append(h("div", { clase: "modal-botones" }, botonCerrar(ventana, "Cancelar"), borrar));
+    borrar.addEventListener("click", async () => {
+      borrar.disabled = true; error.hidden = true;
+      try {
+        await pedir("POST", `/admin/usuarios/${p.id}/eliminar-datos`, { confirmacion: nombre.value });
+        ventana.cerrar();
+        avisar(`Se eliminaron los datos de ${p.nombre}.`, "exito");
+        await ir("personas");
+      } catch (fallo) { error.textContent = fallo.message; error.hidden = false; }
+      finally { borrar.disabled = false; }
+    });
   }
 
   function formularioConsentimiento(p) {
@@ -724,20 +781,61 @@
     const activas = estado.docentes.filter((d) => d.activo);
     const cuerpo = estado.cursos.length
       ? h("table", { clase: "tabla" },
-          h("thead", {}, h("tr", {}, ["Curso", "Nivel", "Año", "Docente", "Estudiantes", "Sábados", "Acciones"].map((t) => h("th", { scope: "col" }, t)))),
+          h("thead", {}, h("tr", {}, ["Curso", "Nivel", "Año", "Profesor/a jefe", "Docentes de asignatura", "Estudiantes", "Sábados", "Acciones"].map((t) => h("th", { scope: "col" }, t)))),
           h("tbody", {}, estado.cursos.map((c) => h("tr", { "data-curso": c.id },
             h("td", { "data-etiqueta": "Curso" }, h("strong", {}, c.nombre)),
             h("td", { "data-etiqueta": "Nivel" }, c.nivel), h("td", { "data-etiqueta": "Año" }, c.anio),
-            h("td", { "data-etiqueta": "Docente" }, c.docente),
+            h("td", { "data-etiqueta": "Profesor/a jefe" }, c.docente),
+            h("td", { "data-etiqueta": "Docentes de asignatura" }, (c.docentes_asignatura || []).length
+              ? c.docentes_asignatura.map((d) => `${d.asignatura}: ${d.docente}`).join(" · ") : "—"),
             h("td", { "data-etiqueta": "Estudiantes" }, c.estudiantes),
             h("td", { "data-etiqueta": "Sábados" }, c.clases_sabado ? "Con clases" : "Sin clases"),
             h("td", { "data-etiqueta": "Acciones" }, h("button", { clase: "boton contorno chico", type: "button",
-              "data-accion": "editar-curso", alClick: () => formularioCurso(c, activas) }, "Editar"))))))
+              "data-accion": "editar-curso", alClick: () => formularioCurso(c, activas) }, "Editar"), " ",
+              h("button", { clase: "boton contorno chico", type: "button", "data-accion": "asignaturas-curso",
+                alClick: () => formularioAsignaturas(c, activas) }, "Asignaturas"))))))
       : h("p", { clase: "vacio" }, "Todavía no hay cursos en este colegio.");
     return h("div", { clase: "formulario" },
       h("div", { clase: "barra" }, h("h2", {}, "Cursos"),
         h("button", { clase: "boton", type: "button", id: "nuevo-curso", alClick: () => formularioCurso(null, activas) }, "Nuevo curso")),
       cuerpo);
+  }
+
+  // Docentes de asignatura (0.11): hacen UNA asignatura en un curso y solo ven y ponen notas de esa asignatura.
+  function formularioAsignaturas(curso, docentes) {
+    const reabrir = async () => {
+      await ir("cursos");
+      const nuevo = estado.cursos.find((c) => c.id === curso.id);
+      if (nuevo) formularioAsignaturas(nuevo, estado.docentes.filter((d) => d.activo));
+    };
+    const asignadas = curso.docentes_asignatura || [];
+    let ventana = null;
+    const lista = h("ul", { clase: "lista-simple", id: "lista-asignaturas" }, asignadas.length
+      ? asignadas.map((d) => h("li", { "data-asignacion": d.id }, h("span", {}, `${d.asignatura}: ${d.docente}`), " ",
+          h("button", { clase: "boton contorno chico", type: "button", "data-accion": "quitar-asignatura",
+            alClick: async () => {
+              try { await pedir("DELETE", `/admin/cursos/${curso.id}/docentes/${d.id}`); }
+              catch (e) { avisar(e.message, "error"); return; }
+              ventana.cerrar(); avisar("Asignación quitada.", "exito"); await reabrir();
+            } }, "Quitar")))
+      : h("li", {}, "Todavía no hay docentes de asignatura en este curso."));
+    const asignatura = campo("Asignatura", { id: "da-asignatura", tipo: "select", required: true });
+    for (const a of estado.asignaturas || []) asignatura.entrada.append(h("option", { value: a.id }, a.nombre));
+    const docente = campo("Docente", { id: "da-docente", tipo: "select", required: true });
+    for (const d of docentes.filter((d) => d.id !== curso.docente_id)) docente.entrada.append(h("option", { value: d.id }, d.nombre));
+    ventana = ventanaFormulario(`Asignaturas de ${curso.nombre}`,
+      [h("p", { clase: "ayuda" }, `${curso.docente} es profesor/a jefe y ve todas las asignaturas. Una docente de asignatura `
+        + "solo ve y pone notas de su asignatura en este curso, y no pasa lista."),
+       lista, h("div", { clase: "fila" }, asignatura.nodo, docente.nodo)],
+      "Agregar",
+      async (cerrar) => {
+        if (!docente.entrada.value) throw new ErrorPanel("Primero crea la cuenta de la docente en Personas.");
+        await pedir("POST", `/admin/cursos/${curso.id}/docentes`,
+                    { docente_id: Number(docente.entrada.value), asignatura_id: asignatura.entrada.value });
+        cerrar();
+        avisar("Docente de asignatura agregada.", "exito");
+        await reabrir();
+      });
   }
 
   function formularioCurso(curso, docentes) {
@@ -1061,6 +1159,248 @@
       h("p", { clase: "nota" }, "El tutor de IA avisa aquí cuando un estudiante cuenta algo que podría ser una vulneración de derechos. "
         + "Solo se guarda un extracto corto, y queda registro de quién abre cada alerta."),
       interruptor, tarjetaContactos, bandeja);
+  }
+
+  // ======================================================================================================
+  // Materia: temas de refuerzo de todas las asignaturas y editor de temas propios de cada curso
+  // ======================================================================================================
+  const NIVELES = ["5° básico", "6° básico", "7° básico", "8° básico"];
+  const TIPOS_PREGUNTA = { alternativas: "Alternativas", verdadero_falso: "Verdadero o falso", numerica: "Respuesta numérica" };
+
+  const preguntaVacia = (tipo) => ({ tipo: tipo || "alternativas", enunciado: "", alternativas: ["", "", ""],
+                                     respuesta: tipo === "verdadero_falso" ? "Verdadero" : "", pista: "", explicacion: "" });
+  const ejemploVacio = () => ({ titulo: "", enunciado: "", pasos: [""], resultado: "", comprobacion: "" });
+
+  function temaVacio() {
+    const m = estado.materia;
+    return { nuevo: true, editable: true, asignatura_id: m.asignaturas[0].id, curso_id: m.cursos.length ? m.cursos[0].id : null,
+             titulo: "", nivel: NIVELES[0], icono: "book-open", resumen: "", contenido: [""], clave: "", error_comun: "",
+             consejo_apoderado: "", ejemplos: [], preguntas: [preguntaVacia(), preguntaVacia("verdadero_falso"), preguntaVacia()] };
+  }
+
+  async function abrirTema(id) {
+    try {
+      const tema = await pedir("GET", `/materia/${encodeURIComponent(id)}`);
+      estado.editor = { tema, errores: [], guardando: false };
+      dibujar();
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  function nuevoTema() {
+    if (!estado.materia.cursos.length) { avisar("No tienes cursos asignados: pide a tu colegio que te asigne uno.", "error"); return; }
+    estado.editor = { tema: temaVacio(), errores: [], guardando: false };
+    dibujar();
+  }
+
+  async function copiarTema(t) {
+    const curso = estado.materia.cursos[0];
+    if (!curso) { avisar("No tienes cursos asignados.", "error"); return; }
+    try {
+      const copia = await pedir("POST", `/materia/${encodeURIComponent(t.id)}/copiar`, { curso_id: curso.id });
+      estado.materia = await pedir("GET", "/materia");
+      estado.editor = { tema: copia, errores: [], guardando: false };
+      avisar("Se creó una copia para tu curso: ajústala y guárdala.", "exito");
+      dibujar();
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  // Un tema como archivo JSON: para respaldarlo o compartirlo con otro colegio, que lo importa como tema propio.
+  async function exportarTema(t) {
+    try {
+      const tema = await pedir("GET", `/materia/${encodeURIComponent(t.id)}`);
+      const limpio = {};
+      for (const clave of ["asignatura_id", "titulo", "nivel", "icono", "resumen", "contenido", "clave", "error_comun",
+                           "consejo_apoderado", "ejemplos", "preguntas"]) limpio[clave] = tema[clave];
+      const texto = JSON.stringify({ tutor_educa_tema: 1, tema: limpio }, null, 2);
+      if (window.URL && URL.createObjectURL) {
+        const enlace = h("a", { href: URL.createObjectURL(new Blob([texto], { type: "application/json" })),
+                                download: `tema-${t.titulo.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ0-9]+/g, "-")}.json` });
+        document.body.append(enlace); enlace.click(); enlace.remove();
+      }
+      avisar("Tema descargado como archivo JSON.", "exito");
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  function importarTema(entrada) {
+    const archivo = entrada.files && entrada.files[0];
+    if (!archivo) return;
+    const lector = new FileReader();
+    lector.onload = () => {
+      entrada.value = "";
+      let datos;
+      try { datos = JSON.parse(lector.result); } catch (e) { avisar("El archivo no es un JSON válido.", "error"); return; }
+      const tema = datos && (datos.tema || datos);
+      if (!tema || typeof tema !== "object" || !Array.isArray(tema.preguntas)) {
+        avisar("El archivo no tiene el formato de un tema de Tutor Educa.", "error"); return;
+      }
+      const m = estado.materia;
+      const asignatura = m.asignaturas.some((a) => a.id === tema.asignatura_id) ? tema.asignatura_id : m.asignaturas[0].id;
+      estado.editor = { tema: Object.assign(temaVacio(), tema, { nuevo: true, editable: true, asignatura_id: asignatura,
+                                                                   curso_id: m.cursos[0].id, ejemplos: tema.ejemplos || [] }),
+                        errores: [], guardando: false };
+      avisar("Tema importado: revísalo, elige el curso y guárdalo.", "exito");
+      dibujar();
+    };
+    lector.readAsText(archivo, "utf-8");
+  }
+
+  async function archivarTema(t) {
+    try {
+      await pedir("POST", `/materia/${encodeURIComponent(t.id)}/archivar`, { activo: !t.activo });
+      avisar(t.activo ? "Tema archivado: ya no se ofrece a los estudiantes." : "Tema activo de nuevo.", "exito");
+      await ir("materia");
+    } catch (fallo) { avisar(fallo.message, "error"); }
+  }
+
+  function vistaMateria() {
+    const m = estado.materia;
+    const grupos = m.asignaturas.map((a) => [a, m.temas.filter((t) => t.asignatura_id === a.id)]).filter(([, t]) => t.length);
+    return h("div", { clase: "formulario", id: "materia" },
+      h("div", { clase: "barra" }, h("h2", {}, "Materia de refuerzo"),
+        m.cursos.length ? h("div", { clase: "acciones" },
+          h("label", { clase: "boton contorno", id: "importar-tema-etiqueta" }, "Importar JSON",
+            h("input", { type: "file", accept: ".json,application/json", id: "importar-tema", hidden: true,
+                         alChange: (ev) => importarTema(ev.target) })),
+          h("button", { clase: "boton", type: "button", id: "nuevo-tema", alClick: nuevoTema }, "Nuevo tema")) : null),
+      h("p", { clase: "nota" }, "La materia común viene con la app y se puede copiar para ajustarla. Los temas propios son de un "
+        + "curso: solo los ven sus estudiantes y llegan a sus teléfonos al sincronizar."),
+      grupos.map(([asignatura, temas]) => h("section", { "data-asignatura": asignatura.id },
+        h("h3", {}, asignatura.nombre),
+        h("table", { clase: "tabla" },
+          h("thead", {}, h("tr", {}, ["Tema", "Nivel", "Curso", "Preguntas", "Acciones"].map((t) => h("th", { scope: "col" }, t)))),
+          h("tbody", {}, temas.map((t) => h("tr", { "data-tema": t.id, clase: t.activo ? "" : "inactiva" },
+            h("td", { "data-etiqueta": "Tema" }, t.titulo, t.activo ? null : h("small", {}, " (archivado)")),
+            h("td", { "data-etiqueta": "Nivel" }, t.nivel),
+            h("td", { "data-etiqueta": "Curso" }, t.propio ? t.curso : h("span", { clase: "insignia" }, "Materia común")),
+            h("td", { "data-etiqueta": "Preguntas" }, String(t.preguntas)),
+            h("td", { "data-etiqueta": "Acciones" }, h("div", { clase: "acciones" },
+              h("button", { clase: "boton contorno chico", type: "button", "data-accion": "abrir-tema", alClick: () => abrirTema(t.id) },
+                t.propio ? "Editar" : "Ver"),
+              h("button", { clase: "boton contorno chico", type: "button", "data-accion": "exportar-tema",
+                            alClick: () => exportarTema(t) }, "Exportar"),
+              m.cursos.length ? h("button", { clase: "boton contorno chico", type: "button", "data-accion": "copiar-tema",
+                                              alClick: () => copiarTema(t) }, "Copiar") : null,
+              t.propio ? h("button", { clase: "boton contorno chico", type: "button", "data-accion": "archivar-tema",
+                                       alClick: () => archivarTema(t) }, t.activo ? "Archivar" : "Reactivar") : null)))))))));
+  }
+
+  // --- Editor -------------------------------------------------------------------------------------
+  function campoTema(etiqueta, valor, alCambiar, opciones) {
+    const { area = false, filas = 3, max = null, bloqueado = false, id = null } = opciones || {};
+    const control = area ? h("textarea", { rows: filas, maxlength: max, disabled: bloqueado, id })
+                         : h("input", { type: "text", maxlength: max, disabled: bloqueado, id });
+    control.value = valor || "";
+    control.addEventListener("input", () => alCambiar(control.value));
+    return h("label", {}, etiqueta, control);
+  }
+
+  function selectorTema(etiqueta, valor, opciones, alCambiar, bloqueado, id) {
+    const control = h("select", { disabled: bloqueado, id },
+      opciones.map(([v, texto]) => h("option", { value: v, selected: String(v) === String(valor) }, texto)));
+    control.addEventListener("change", () => alCambiar(control.value));
+    return h("label", {}, etiqueta, control);
+  }
+
+  function editorPregunta(t, p, i, bloqueado) {
+    const quitar = bloqueado ? null : h("button", { clase: "boton contorno chico", type: "button", "data-accion": "quitar-pregunta",
+      alClick: () => { t.preguntas.splice(i, 1); dibujar(); } }, "Quitar");
+    let respuesta;
+    if (p.tipo === "verdadero_falso") {
+      respuesta = selectorTema("Respuesta correcta", p.respuesta, [["Verdadero", "Verdadero"], ["Falso", "Falso"]], (v) => { p.respuesta = v; }, bloqueado);
+    } else if (p.tipo === "alternativas") {
+      respuesta = h("div", {},
+        campoTema("Alternativas (una por línea, entre 2 y 6)", (p.alternativas || []).join("\n"),
+              (v) => { p.alternativas = v.split("\n"); }, { area: true, filas: 4, bloqueado }),
+        campoTema("Respuesta correcta (cópiala igual que la alternativa)", p.respuesta, (v) => { p.respuesta = v; }, { bloqueado }));
+    } else {
+      respuesta = campoTema("Respuesta correcta (ej.: 12, -3, 0.75 o 5/6; varias válidas separadas con |)", p.respuesta,
+                        (v) => { p.respuesta = v; }, { bloqueado });
+    }
+    return h("fieldset", { clase: "tarjeta", "data-pregunta": i },
+      h("legend", {}, `Pregunta ${i + 1}`),
+      selectorTema("Tipo", p.tipo, Object.entries(TIPOS_PREGUNTA), (v) => {
+        p.tipo = v;
+        if (v === "verdadero_falso" && !["Verdadero", "Falso"].includes(p.respuesta)) p.respuesta = "Verdadero";
+        if (v === "alternativas" && !(p.alternativas || []).length) p.alternativas = ["", "", ""];
+        dibujar();
+      }, bloqueado),
+      campoTema("Enunciado", p.enunciado, (v) => { p.enunciado = v; }, { area: true, filas: 2, max: 600, bloqueado }),
+      respuesta,
+      campoTema("Pista (opcional)", p.pista, (v) => { p.pista = v; }, { max: 400, bloqueado }),
+      campoTema("Explicación (se muestra después de responder)", p.explicacion, (v) => { p.explicacion = v; }, { area: true, filas: 2, max: 800, bloqueado }),
+      quitar);
+  }
+
+  function editorEjemplo(t, e, i, bloqueado) {
+    return h("fieldset", { clase: "tarjeta", "data-ejemplo": i },
+      h("legend", {}, `Ejemplo resuelto ${i + 1}`),
+      campoTema("Título", e.titulo, (v) => { e.titulo = v; }, { max: 300, bloqueado }),
+      campoTema("Enunciado", e.enunciado, (v) => { e.enunciado = v; }, { area: true, filas: 2, max: 600, bloqueado }),
+      campoTema("Pasos (uno por línea; si quieres, explica cada paso después de «||»)", (e.pasos || []).join("\n"),
+            (v) => { e.pasos = v.split("\n"); }, { area: true, filas: 4, bloqueado }),
+      campoTema("Resultado", e.resultado, (v) => { e.resultado = v; }, { max: 300, bloqueado }),
+      campoTema("Cómo comprobarlo (opcional)", e.comprobacion, (v) => { e.comprobacion = v; }, { max: 400, bloqueado }),
+      bloqueado ? null : h("button", { clase: "boton contorno chico", type: "button",
+        alClick: () => { t.ejemplos.splice(i, 1); dibujar(); } }, "Quitar ejemplo"));
+  }
+
+  async function guardarTema() {
+    const ed = estado.editor, t = ed.tema;
+    const cuerpo = { titulo: t.titulo, nivel: t.nivel, icono: t.icono, resumen: t.resumen,
+                     contenido: (Array.isArray(t.contenido) ? t.contenido.join("\n\n") : t.contenido),
+                     clave: t.clave, error_comun: t.error_comun, consejo_apoderado: t.consejo_apoderado,
+                     ejemplos: t.ejemplos, preguntas: t.preguntas };
+    ed.guardando = true; ed.errores = []; dibujar();
+    try {
+      const guardado = t.nuevo
+        ? await pedir("POST", "/materia", { asignatura_id: t.asignatura_id, curso_id: Number(t.curso_id), tema: cuerpo })
+        : await pedir("PUT", `/materia/${encodeURIComponent(t.id)}`, { curso_id: Number(t.curso_id), tema: cuerpo });
+      avisar(`Tema «${guardado.titulo}» guardado. Llegará a los teléfonos del curso al sincronizar.`, "exito");
+      await ir("materia");
+    } catch (fallo) {
+      ed.guardando = false;
+      ed.errores = fallo.errores && fallo.errores.length ? fallo.errores : [fallo.message];
+      dibujar();
+      const caja = document.getElementById("errores-tema");
+      if (caja && caja.scrollIntoView) caja.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function vistaEditorTema() {
+    const ed = estado.editor, t = ed.tema, m = estado.materia, bloqueado = !t.editable;
+    const contenido = Array.isArray(t.contenido) ? t.contenido.join("\n\n") : (t.contenido || "");
+    const iconos = (m.iconos || ["book-open"]).includes(t.icono) ? m.iconos : [t.icono, ...(m.iconos || [])];
+    return h("div", { clase: "formulario", id: "editor-tema" },
+      h("div", { clase: "barra" }, h("h2", {}, t.nuevo ? "Nuevo tema" : (bloqueado ? t.titulo : `Editar: ${t.titulo}`)),
+        h("button", { clase: "boton contorno", type: "button", id: "volver-materia", alClick: () => ir("materia") }, "Volver")),
+      bloqueado ? h("p", { clase: "nota" }, "Este tema es de la materia común: puedes leerlo y copiarlo a tu curso para ajustarlo.",
+                    " ", h("button", { clase: "boton chico", type: "button", alClick: () => copiarTema(t) }, "Copiar a mi curso")) : null,
+      ed.errores.length ? h("div", { clase: "error-formulario", role: "alert", id: "errores-tema" },
+        h("strong", {}, "No se guardó. Revisa:"), h("ul", {}, ed.errores.map((e) => h("li", {}, e)))) : null,
+      h("fieldset", { clase: "tarjeta" }, h("legend", {}, "El tema"),
+        t.nuevo ? selectorTema("Asignatura", t.asignatura_id, m.asignaturas.map((a) => [a.id, a.nombre]), (v) => { t.asignatura_id = v; }, false, "tema-asignatura") : null,
+        bloqueado ? null : selectorTema("Curso", t.curso_id, m.cursos.map((c) => [c.id, c.nombre]), (v) => { t.curso_id = v; }, false, "tema-curso"),
+        campoTema("Título", t.titulo, (v) => { t.titulo = v; }, { max: 80, bloqueado, id: "tema-titulo" }),
+        selectorTema("Nivel", t.nivel, NIVELES.map((n) => [n, n]), (v) => { t.nivel = v; }, bloqueado),
+        selectorTema("Ícono", t.icono, iconos.map((i) => [i, i]), (v) => { t.icono = v; }, bloqueado),
+        campoTema("Resumen (una o dos oraciones)", t.resumen, (v) => { t.resumen = v; }, { area: true, filas: 2, max: 500, bloqueado, id: "tema-resumen" }),
+        campoTema("Explicación (deja una línea en blanco entre párrafos)", contenido, (v) => { t.contenido = v; },
+              { area: true, filas: 8, bloqueado, id: "tema-contenido" }),
+        campoTema("La clave (la idea más importante)", t.clave, (v) => { t.clave = v; }, { max: 400, bloqueado }),
+        campoTema("Error común (opcional)", t.error_comun, (v) => { t.error_comun = v; }, { area: true, filas: 2, max: 500, bloqueado }),
+        campoTema("Consejo para la familia (opcional)", t.consejo_apoderado, (v) => { t.consejo_apoderado = v; }, { area: true, filas: 2, max: 500, bloqueado })),
+      h("h3", {}, "Ejemplos resueltos (opcional, hasta 5)"),
+      t.ejemplos.map((e, i) => editorEjemplo(t, e, i, bloqueado)),
+      bloqueado || t.ejemplos.length >= 5 ? null : h("button", { clase: "boton contorno chico", type: "button", id: "agregar-ejemplo",
+        alClick: () => { t.ejemplos.push(ejemploVacio()); dibujar(); } }, "Agregar ejemplo"),
+      h("h3", {}, "Preguntas de práctica (entre 3 y 15)"),
+      t.preguntas.map((p, i) => editorPregunta(t, p, i, bloqueado)),
+      bloqueado || t.preguntas.length >= 15 ? null : h("button", { clase: "boton contorno chico", type: "button", id: "agregar-pregunta",
+        alClick: () => { t.preguntas.push(preguntaVacia()); dibujar(); } }, "Agregar pregunta"),
+      bloqueado ? null : h("div", { clase: "modal-botones" },
+        h("button", { clase: "boton contorno", type: "button", alClick: () => ir("materia") }, "Cancelar"),
+        h("button", { clase: "boton", type: "button", id: "guardar-tema", disabled: ed.guardando, alClick: guardarTema },
+          ed.guardando ? "Guardando…" : "Guardar tema")));
   }
 
   // ======================================================================================================

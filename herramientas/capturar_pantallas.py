@@ -46,8 +46,19 @@ class AppCapturas(main.TutorEducaApp):
             if isinstance(widget, ModalView):
                 widget.dismiss(animation=False)
 
+    # Las capturas y recorridos automáticos no muestran el recorrido de bienvenida (si no, taparía las pantallas).
+    MOSTRAR_RECORRIDO = False
+
     def ingresar(self, usuario):
         self.cerrar_dialogos()
+        if not self.MOSTRAR_RECORRIDO:                # también para cuentas que aún no están en el teléfono
+            from views.base_screen import PantallaConPestanas
+            PantallaConPestanas._recorrido_visto = lambda _pantalla: True
+        if not self.MOSTRAR_RECORRIDO:
+            from services.recorrido import VERSION_RECORRIDO, clave_recorrido
+            fila = self.local.bd.consultar_uno("SELECT id FROM usuarios WHERE correo = ?", (usuario + CORREO,))
+            if fila:
+                self.local.guardar_preferencia(clave_recorrido(fila["id"]), VERSION_RECORRIDO)
         if self.usuario is not None:
             self._cerrar_sesion()
         ingreso = self.pantalla("ingreso")

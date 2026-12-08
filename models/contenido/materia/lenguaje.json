@@ -1,0 +1,115 @@
+{
+  "asignatura_id": "len",
+  "nombre": "Lenguaje",
+  "nota": "Temas de partida escritos para el piloto: las docentes deben revisarlos y ajustarlos a su curso.",
+  "temas": [
+    {
+      "id": "len-sustantivos-adjetivos",
+      "titulo": "Sustantivos y adjetivos",
+      "nivel": "5° básico",
+      "icono": "pen-line",
+      "resumen": "El sustantivo nombra personas, animales, cosas, lugares o ideas. El adjetivo acompaña al sustantivo y dice cómo es.",
+      "contenido": [
+        "Los sustantivos son las palabras que usamos para nombrar. Pueden nombrar personas (niña, Pedro), animales (perro), cosas (mesa), lugares (Temuco) o ideas y sentimientos (alegría, amistad).",
+        "Hay sustantivos comunes, que nombran a cualquier elemento de un grupo (ciudad, río), y sustantivos propios, que nombran a uno en particular y se escriben con mayúscula inicial (Valdivia, río Cautín).",
+        "Los adjetivos acompañan al sustantivo y nos dicen cómo es: su color, tamaño, forma o cualidad. En «la casa grande» la palabra casa es el sustantivo y grande es el adjetivo.",
+        "El adjetivo concuerda con el sustantivo en género y número: decimos «gato negro» y «gatas negras», nunca «gatas negro»."
+      ],
+      "clave": "Pregúntate: ¿esta palabra nombra algo (sustantivo) o dice cómo es algo (adjetivo)?",
+      "error_comun": "Pensar que los sentimientos o ideas no son sustantivos. «Miedo», «paz» y «amistad» también nombran algo, aunque no se puedan tocar.",
+      "consejo_apoderado": "Jueguen a describir objetos de la casa: uno dice el sustantivo (taza) y el otro agrega dos adjetivos (taza blanca, pequeña).",
+      "ejemplos": [
+        {
+          "titulo": "Encontrar sustantivos y adjetivos",
+          "enunciado": "En la oración «El perro juguetón corrió por el parque verde», identifica sustantivos y adjetivos.",
+          "pasos": [
+            "perro, parque || Son sustantivos: nombran un animal y un lugar.",
+            "juguetón || Es adjetivo: dice cómo es el perro.",
+            "verde || Es adjetivo: dice cómo es el parque."
+          ],
+          "resultado": "Sustantivos: perro, parque. Adjetivos: juguetón, verde.",
+          "comprobacion": "Si pones «el» o «la» delante y tiene sentido (el perro, el parque), es sustantivo."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "¿Cuál de estas palabras es un sustantivo?", "alternativas": ["rápido", "montaña", "azul", "feliz"], "respuesta": "montaña", "pista": "Busca la palabra que nombra un lugar.", "explicacion": "«Montaña» nombra un lugar. Las otras palabras dicen cómo es algo: son adjetivos."},
+        {"tipo": "alternativas", "enunciado": "En «la niña alegre canta», ¿cuál es el adjetivo?", "alternativas": ["niña", "alegre", "canta", "la"], "respuesta": "alegre", "pista": "¿Qué palabra dice cómo es la niña?", "explicacion": "«Alegre» describe a la niña: es un adjetivo."},
+        {"tipo": "verdadero_falso", "enunciado": "«Amistad» es un sustantivo.", "respuesta": "Verdadero", "pista": "¿Nombra algo, aunque no se pueda tocar?", "explicacion": "Los sustantivos también nombran ideas y sentimientos, como la amistad."},
+        {"tipo": "verdadero_falso", "enunciado": "«Chile» es un sustantivo común.", "respuesta": "Falso", "pista": "¿Nombra a cualquier país o a uno en particular?", "explicacion": "«Chile» nombra a un país en particular: es un sustantivo propio y por eso lleva mayúscula."},
+        {"tipo": "alternativas", "enunciado": "¿Cuál grupo de palabras concuerda correctamente?", "alternativas": ["las flores rojo", "los flores rojas", "las flores rojas", "la flores roja"], "respuesta": "las flores rojas", "pista": "Fíjate en femenino y plural.", "explicacion": "«Flores» es femenino y plural, así que el artículo y el adjetivo también: las flores rojas."}
+      ]
+    },
+    {
+      "id": "len-idea-principal",
+      "titulo": "Idea principal de un texto",
+      "nivel": "6° básico",
+      "icono": "text-search",
+      "resumen": "La idea principal es lo más importante que el texto quiere decir. Las ideas secundarias la explican o la acompañan.",
+      "contenido": [
+        "Todo texto tiene un tema (de qué trata) y una idea principal (qué dice sobre ese tema). Si el tema es «las abejas», la idea principal podría ser «las abejas son necesarias para que muchas plantas den frutos».",
+        "Cada párrafo suele tener su propia idea principal. Muchas veces está en la primera oración, pero también puede estar al final o no estar escrita y tener que deducirla.",
+        "Las ideas secundarias dan ejemplos, detalles o explicaciones. Si las borras, el texto pierde detalles, pero se sigue entendiendo lo esencial.",
+        "Para encontrar la idea principal, lee el párrafo completo y pregúntate: si tuviera que contarlo en una sola oración, ¿qué diría?"
+      ],
+      "clave": "La idea principal se puede decir en una sola oración y todo lo demás del párrafo la apoya.",
+      "error_comun": "Confundir el tema con la idea principal. «Los volcanes» es un tema; «Chile tiene muchos volcanes porque está sobre el borde de placas tectónicas» es una idea.",
+      "consejo_apoderado": "Después de ver una noticia o leer un cuento juntos, pídale que le cuente «lo más importante» en una sola oración.",
+      "ejemplos": [
+        {
+          "titulo": "Un párrafo sobre el agua",
+          "enunciado": "«El agua dulce es escasa. Aunque el planeta está cubierto de agua, casi toda es salada. Solo una pequeña parte está en ríos, lagos y bajo la tierra. Por eso debemos cuidarla.»",
+          "pasos": [
+            "Tema || El agua dulce.",
+            "Ideas secundarias || Casi toda el agua es salada; la dulce está en ríos, lagos y bajo tierra.",
+            "Idea principal || El agua dulce es escasa y debemos cuidarla."
+          ],
+          "resultado": "El agua dulce es escasa y por eso debemos cuidarla.",
+          "comprobacion": "Si quitas las oraciones del medio, el mensaje se mantiene: eso confirma que son secundarias."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "«Los perros necesitan ejercicio diario. Caminar los mantiene sanos y tranquilos. Además, jugar les ayuda a gastar energía.» ¿Cuál es la idea principal?", "alternativas": ["Los perros juegan mucho", "Los perros necesitan ejercicio diario", "Caminar es entretenido", "Los perros son tranquilos"], "respuesta": "Los perros necesitan ejercicio diario", "pista": "¿Qué oración explican las demás?", "explicacion": "Las otras oraciones dan razones de por qué el ejercicio es importante: apoyan la primera."},
+        {"tipo": "verdadero_falso", "enunciado": "La idea principal siempre está en la primera oración del párrafo.", "respuesta": "Falso", "pista": "Piensa en párrafos donde la conclusión va al final.", "explicacion": "Muchas veces está al inicio, pero puede estar al final o no estar escrita."},
+        {"tipo": "verdadero_falso", "enunciado": "Las ideas secundarias dan ejemplos o detalles de la idea principal.", "respuesta": "Verdadero", "pista": "¿Qué pasa con el texto si las quitas?", "explicacion": "Las ideas secundarias explican o acompañan la idea principal."},
+        {"tipo": "alternativas", "enunciado": "¿Cuál de estas opciones es un TEMA y no una idea principal?", "alternativas": ["El reciclaje", "Reciclar reduce la basura de las ciudades", "Todos podemos reciclar en casa", "El plástico tarda años en degradarse"], "respuesta": "El reciclaje", "pista": "El tema se dice en pocas palabras y no afirma nada.", "explicacion": "«El reciclaje» solo nombra de qué se habla. Las otras opciones dicen algo sobre el tema."},
+        {"tipo": "alternativas", "enunciado": "¿Qué pregunta te ayuda más a encontrar la idea principal?", "alternativas": ["¿Cuántas palabras tiene?", "¿Qué es lo más importante que dice?", "¿Quién lo escribió?", "¿Tiene imágenes?"], "respuesta": "¿Qué es lo más importante que dice?", "pista": "Busca la pregunta sobre el contenido.", "explicacion": "La idea principal es lo más importante que el texto dice sobre su tema."}
+      ]
+    },
+    {
+      "id": "len-acentuacion",
+      "titulo": "Palabras agudas, graves y esdrújulas",
+      "nivel": "6° básico",
+      "icono": "spell-check",
+      "resumen": "Según dónde está la sílaba que suena más fuerte, las palabras son agudas, graves o esdrújulas, y eso dice si llevan tilde.",
+      "contenido": [
+        "Toda palabra tiene una sílaba que se pronuncia con más fuerza: la sílaba tónica. En «ca-mi-ón» la sílaba tónica es «ón».",
+        "Agudas: la sílaba tónica es la última (ca-mión, re-loj). Llevan tilde si terminan en vocal, n o s: camión, sofá, compás; reloj no lleva.",
+        "Graves (o llanas): la tónica es la penúltima (ár-bol, me-sa). Llevan tilde si NO terminan en vocal, n o s: árbol, lápiz; mesa no lleva.",
+        "Esdrújulas: la tónica es la antepenúltima (pá-ja-ro, mú-si-ca). Siempre llevan tilde."
+      ],
+      "clave": "Primero encuentra la sílaba tónica, después aplica la regla de su grupo.",
+      "error_comun": "Poner tilde a todas las graves o a todas las agudas. La regla depende de la última letra de la palabra.",
+      "consejo_apoderado": "Digan palabras en voz alta aplaudiendo cada sílaba y marquen con un aplauso más fuerte la sílaba tónica.",
+      "ejemplos": [
+        {
+          "titulo": "¿Lleva tilde «cancion»?",
+          "enunciado": "Decide si la palabra «cancion» lleva tilde.",
+          "pasos": [
+            "can-cion || Separamos en sílabas.",
+            "cion || La sílaba tónica es la última: es aguda.",
+            "termina en n || Las agudas terminadas en vocal, n o s llevan tilde."
+          ],
+          "resultado": "canción",
+          "comprobacion": "Léela en voz alta: el golpe de voz cae en «ción», justo donde va la tilde."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "La palabra «pájaro» es:", "alternativas": ["aguda", "grave", "esdrújula"], "respuesta": "esdrújula", "pista": "Separa: pá-ja-ro. ¿Qué sílaba suena más fuerte?", "explicacion": "La sílaba tónica es «pá», la antepenúltima: es esdrújula."},
+        {"tipo": "verdadero_falso", "enunciado": "Todas las palabras esdrújulas llevan tilde.", "respuesta": "Verdadero", "pista": "Recuerda la regla de las esdrújulas.", "explicacion": "Las esdrújulas siempre llevan tilde, sin excepción."},
+        {"tipo": "alternativas", "enunciado": "¿Cuál palabra está bien escrita?", "alternativas": ["arbol", "árbol", "arból"], "respuesta": "árbol", "pista": "Es grave y termina en l.", "explicacion": "«Árbol» es grave y no termina en vocal, n ni s: lleva tilde en la a."},
+        {"tipo": "verdadero_falso", "enunciado": "«Reloj» lleva tilde porque es aguda.", "respuesta": "Falso", "pista": "¿En qué letra termina?", "explicacion": "Es aguda, pero termina en j: las agudas solo llevan tilde si terminan en vocal, n o s."},
+        {"tipo": "alternativas", "enunciado": "¿Cuál de estas palabras es grave?", "alternativas": ["sofá", "mesa", "música", "ratón"], "respuesta": "mesa", "pista": "Busca la que suena más fuerte en la penúltima sílaba.", "explicacion": "En «me-sa» la tónica es «me», la penúltima: es grave."}
+      ]
+    }
+  ]
+}

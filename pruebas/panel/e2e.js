@@ -4,7 +4,7 @@
  */
 "use strict";
 const { JSDOM } = require("jsdom");
-const [base, correoAdmin, clave, correoSuper] = process.argv.slice(2);
+const [base, correoAdmin, clave, correoSuper, correoDocente] = process.argv.slice(2);
 const CLAVE_NUEVA = "Clave-larga-2026";
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -135,6 +135,20 @@ async function guion() {
   p.clic(p.boton("Guardar cambios", p.modal()));
   await esperar(() => /Con clases/.test((p.fila("Taller B") || { textContent: "" }).textContent), "el curso queda con clases de sábado");
 
+  console.log("· cursos: docente de asignatura (agregar y quitar)");
+  p.clic(p.q("[data-accion=asignaturas-curso]", p.fila("Taller B")));
+  await esperar(() => p.q("#da-asignatura option"), "lista de asignaturas");
+  verificar(![...p.qa("#da-docente option")].some((o) => /Paula/.test(o.textContent)), "la profesora jefe no aparece como docente de asignatura");
+  const opcionLen = [...p.qa("#da-asignatura option")].find((o) => /Lenguaje/.test(o.textContent));
+  verificar(opcionLen, "Lenguaje aparece como asignatura");
+  p.escribir("#da-asignatura", opcionLen.value);
+  p.clic(p.boton("Agregar", p.modal()));
+  await esperar(() => /Lenguaje: /.test((p.fila("Taller B") || { textContent: "" }).textContent), "la tabla muestra la docente de Lenguaje");
+  await esperar(() => p.q("[data-accion=quitar-asignatura]"), "la ventana se vuelve a abrir con la asignación");
+  p.clic(p.q("[data-accion=quitar-asignatura]"));
+  await esperar(() => !/Lenguaje: /.test((p.fila("Taller B") || { textContent: "Lenguaje: " }).textContent), "se quitó la asignación");
+  if (p.modal()) p.clic(p.boton("Cancelar", p.modal()));
+
   console.log("· calendario: feriados de Chile, evento propio y quitar");
   p.clic(p.boton("Calendario", p.q("nav.menu")));
   await esperar(() => p.q("#cargar-feriados"), "sección Calendario");
@@ -193,6 +207,16 @@ async function guion() {
   p.clic(p.q("#guardar-consentimiento"));
   await esperar(() => /Autorizado con chat de IA/.test((p.fila(nombreEst) || { textContent: "" }).textContent), "consentimiento registrado");
 
+  console.log("· exportar los datos de un estudiante (derecho de acceso)");
+  p.clic(p.q("[data-accion=exportar-datos]", p.fila(nombreEst)));
+  await esperar(() => /Se descargó el archivo/.test(p.texto("body")), "aviso de exportación");
+  p.clic(p.q("[data-accion=eliminar-datos]", p.fila(nombreEst)));
+  await esperar(() => p.q("#confirmar-nombre"), "confirmación para eliminar");
+  p.escribir("#confirmar-nombre", "otro nombre");
+  p.clic(p.q("#confirmar-eliminar"));
+  await esperar(() => /nombre completo/.test(p.texto(".modal")), "pide el nombre exacto y no borra");
+  p.clic(p.boton("Cancelar", p.q(".modal")));
+
   console.log("· errores de la app: lista agrupada, detalle y texto seguro");
   p.clic(p.boton("Errores", p.q("nav.menu")));
   await esperar(() => p.q("tr[data-error]"), "lista de errores");
@@ -230,16 +254,17 @@ async function guion() {
   verificar(codigoNuevo !== codigoPaula, "el código cambió");
   p.clic(p.boton("Listo"));
 
-  console.log("· una docente que activa su cuenta en el panel queda activada, pero no entra");
+  console.log("· una docente que activa su cuenta en el panel entra solo a Materia");
   p.clic(p.q("#salir"));
   await esperar(() => p.q("form") && !p.q("header.cabecera"), "vuelve al ingreso");
   p.clic(p.boton("Tengo un código"));
   p.escribir("#correo", "paula.rojas@colegio.test"); p.escribir("#codigo", codigoNuevo);
   p.escribir("#clave-nueva", CLAVE_NUEVA); p.escribir("#clave-repetida", CLAVE_NUEVA);
   p.clic(p.boton("Activar mi cuenta"));
-  await esperar(() => /quedó activada/.test(p.texto(".error-formulario")), "mensaje para quien no es administrador");
-  verificar(!p.q("header.cabecera"), "una docente no entra al panel");
-  verificar(p.w.sessionStorage.getItem("tutor_panel") === null, "no se guardó ninguna sesión");
+  await esperar(() => p.q("#materia"), "la docente entra a Materia");
+  verificar(p.qa("nav.menu button").map((b) => b.textContent).join() === "Materia", "solo ve Materia");
+  p.clic(p.q("#salir"));
+  await esperar(() => !p.q("header.cabecera"), "cierre de sesión");
   p.cerrar();
 
   // ---------------------------------------------------------------- Superadministradora
@@ -328,6 +353,74 @@ async function guion() {
   p.clic(p.q("#salir"));
   await esperar(() => !p.q("header.cabecera"), "cierre de sesión");
   p.cerrar();
+
+  if (correoDocente) {
+    console.log("· docente: solo ve Materia, con las cuatro asignaturas");
+    p = await abrir();
+    await ingresar(p, correoDocente, clave);
+    await esperar(() => p.q("#materia"), "sección Materia");
+    verificar(p.qa("nav.menu button").map((b) => b.textContent).join() === "Materia", "la docente solo ve Materia");
+    verificar(["mat", "len", "cie", "his"].every((a) => p.q(`section[data-asignatura=${a}]`)), "cuatro asignaturas");
+
+    console.log("· docente: guardar un tema con errores muestra la lista y no lo crea");
+    p.clic(p.q("#nuevo-tema"));
+    await esperar(() => p.q("#editor-tema"), "editor de tema");
+    p.clic(p.q("#guardar-tema"));
+    await esperar(() => p.q("#errores-tema"), "lista de errores");
+    verificar(p.qa("#errores-tema li").length >= 3, "varios errores juntos");
+
+    console.log("· docente: crea un tema propio de Lenguaje con verdadero o falso");
+    p.escribir("#tema-asignatura", "len");
+    p.escribir("#tema-titulo", "Los sinónimos");
+    p.escribir("#tema-resumen", "Palabras distintas que significan lo mismo.");
+    p.escribir("#tema-contenido", "Los sinónimos son palabras que se escriben distinto pero significan casi lo mismo.");
+    const preguntas = p.qa("fieldset[data-pregunta]");
+    const llenar = (i, enunciado, respuesta, alternativas) => {
+      const f = p.q(`fieldset[data-pregunta="${i}"]`);
+      const areas = p.qa("textarea", f), entradas = p.qa("input", f);
+      p.escribir(areas[0], enunciado);
+      if (alternativas) { p.escribir(areas[1], alternativas.join("\n")); p.escribir(entradas[0], respuesta); }
+      p.escribir(areas[areas.length - 1], "Porque significan lo mismo.");
+    };
+    verificar(preguntas.length === 3, "parte con tres preguntas");
+    llenar(0, "Un sinónimo de «feliz» es…", "contento", ["contento", "triste", "cansado"]);
+    llenar(1, "«Rápido» y «veloz» son sinónimos.");
+    llenar(2, "Un sinónimo de «casa» es…", "hogar", ["hogar", "auto"]);
+    p.clic(p.q("#guardar-tema"));
+    await esperar(() => p.fila("Los sinónimos"), "el tema nuevo aparece en la lista");
+    verificar(/7° Básico|Básico/.test(p.fila("Los sinónimos").textContent), "queda en su curso");
+    verificar(p.q("section[data-asignatura=len]").contains(p.fila("Los sinónimos")), "queda en Lenguaje");
+
+    console.log("· docente: exporta un tema e importa un archivo JSON como tema propio");
+    p.clic(p.q("[data-accion=exportar-tema]", p.fila("Los sinónimos")));
+    await esperar(() => /Tema descargado/.test(p.texto("body")), "aviso de tema exportado");
+    const archivo = new p.w.File([JSON.stringify({ tutor_educa_tema: 1, tema: {
+      asignatura_id: "cie", titulo: "Las fuerzas", nivel: "6° básico", icono: "atom", resumen: "Empujar o tirar.",
+      contenido: ["Una fuerza es un empujón o un tirón."], clave: "", error_comun: "", consejo_apoderado: "", ejemplos: [],
+      preguntas: [
+        { tipo: "verdadero_falso", enunciado: "Empujar es una fuerza.", respuesta: "Verdadero", pista: "", explicacion: "Sí." },
+        { tipo: "verdadero_falso", enunciado: "Tirar no es una fuerza.", respuesta: "Falso", pista: "", explicacion: "Sí lo es." },
+        { tipo: "numerica", enunciado: "¿Cuánto es 2 + 2?", respuesta: "4", pista: "", explicacion: "Suma." }] } })],
+      "fuerzas.json", { type: "application/json" });
+    const entrada = p.q("#importar-tema");
+    Object.defineProperty(entrada, "files", { value: [archivo], configurable: true });
+    entrada.dispatchEvent(new p.w.Event("change", { bubbles: true }));
+    await esperar(() => p.q("#editor-tema") && p.q("#tema-titulo").value === "Las fuerzas", "tema importado en el editor");
+    p.clic(p.q("#guardar-tema"));
+    await esperar(() => p.fila("Las fuerzas"), "el tema importado se guardó");
+    verificar(p.q("section[data-asignatura=cie]").contains(p.fila("Las fuerzas")), "queda en Ciencias");
+
+    console.log("· docente: la materia común se ve pero no se edita, y se puede archivar lo propio");
+    p.clic(p.q("[data-accion=abrir-tema]", p.fila("Palabras agudas")));
+    await esperar(() => p.q("#editor-tema"), "tema común abierto");
+    verificar(!p.q("#guardar-tema") && p.q("#tema-titulo").disabled, "la materia común no se edita");
+    p.clic(p.q("#volver-materia"));
+    await esperar(() => p.fila("Los sinónimos"), "vuelve a la lista");
+    p.clic(p.q("[data-accion=archivar-tema]", p.fila("Los sinónimos")));
+    await esperar(() => /archivado/.test((p.fila("Los sinónimos") || { textContent: "" }).textContent), "tema archivado");
+    p.clic(p.q("#salir"));
+    p.cerrar();
+  }
   console.log("TODO BIEN");
 }
 

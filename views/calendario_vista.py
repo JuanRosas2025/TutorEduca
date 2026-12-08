@@ -205,6 +205,7 @@ def tarjeta_asistencia(ficha, acento=Paleta.MORA) -> Superficie:
 
 
 def lista_eventos(vista, hoy: date, acento=Paleta.MORA, titulo: str = "Próximos eventos", al_baja=None,
+                  solo_de=None,
                   vacio: str = "No hay eventos próximos.") -> Columna:
     """Los próximos eventos. Si se pasa ``al_baja``, los de la docente muestran un tacho para darlos de baja."""
     columna = Columna(spacing=dp(8))
@@ -228,7 +229,8 @@ def lista_eventos(vista, hoy: date, acento=Paleta.MORA, titulo: str = "Próximos
         if evento.get("descripcion"):
             textos.add_widget(Texto(evento["descripcion"], tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
         fila.add_widget(textos)
-        if al_baja is not None and evento.get("curso_id") is not None:
+        if al_baja is not None and evento.get("curso_id") is not None \
+                and (solo_de is None or evento.get("creado_por") == solo_de):
             fila.add_widget(BotonIcono("trash-2", al_presionar=lambda e=evento: al_baja(e), tinta=Paleta.ROJO,
                                        lado=38, tamano=18, pos_hint=CENTRO))
         tarjeta.add_widget(fila)

@@ -28,19 +28,21 @@ class SugerenciaTema:
     estudiantes: int        # a cuántos estudiantes en riesgo les falta este tema
 
 
-def en_riesgo_sin_refuerzo(fichas: list) -> list:
-    """Estudiantes bajo el umbral de Matemáticas que todavía no tienen ningún tema desbloqueado."""
-    return [f for f in fichas if f.necesita_refuerzo and not f.refuerzos_activos]
+def en_riesgo_sin_refuerzo(fichas: list, asignatura_id: str = "mat", temas_asignatura: set | None = None) -> list:
+    """Estudiantes bajo el umbral en esa asignatura que todavía no tienen ningún tema de ella desbloqueado
+    (``temas_asignatura``: ids de los temas de la asignatura; sin indicarlo, cuenta cualquier tema)."""
+    return [f for f in fichas if f.necesita_refuerzo_en(asignatura_id)
+            and not [r for r in f.refuerzos_activos if temas_asignatura is None or r.tema_id in temas_asignatura]]
 
 
-def tema_sugerido(fichas: list, temas: list) -> SugerenciaTema | None:
+def tema_sugerido(fichas: list, temas: list, asignatura_id: str = "mat") -> SugerenciaTema | None:
     """
     El tema que más estudiantes en riesgo todavía no tienen; si hay empate, el primero del programa.
     Devuelve None si nadie está en riesgo o si todos tienen ya todos los temas.
     """
-    riesgo = [f for f in fichas if f.necesita_refuerzo]
+    riesgo = [f for f in fichas if f.necesita_refuerzo_en(asignatura_id)]
     mejor: SugerenciaTema | None = None
-    for tema in sorted(temas, key=lambda t: t.orden):
+    for tema in temas:                       # ya vienen en el orden del programa
         faltan = sum(1 for f in riesgo if not tiene_tema(f, tema.id))
         if faltan and (mejor is None or faltan > mejor.estudiantes):
             mejor = SugerenciaTema(tema.id, faltan)

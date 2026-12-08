@@ -23,6 +23,7 @@ from views.dialogos import Dialogo
 from views.gestion_dialogos import abrir_gestion_estudiante
 from views.estilo import FormatoTexto, Paleta, Tipografia, color
 from views.navegacion import BarraSuperior
+from views.notas_screen import abrir_notas_de_asignatura
 from views.tarjeta_efecto import tarjeta_efecto
 from views.base_screen import FondoPapel, PantallaBase, crear_desplazable
 
@@ -69,6 +70,14 @@ class PantallaFichaEstudiante(PantallaBase):
     def _contenido(self, c) -> None:
         ficha = self.ficha
         nombre = ficha.estudiante.primer_nombre
+        datos = self.app.datos
+        # Profesor jefe: ve todo. Docente de asignatura: solo su asignatura (0.11).
+        curso = next((k for k in datos.cursos_docente() if ficha.curso and k.id == ficha.curso.id), None)
+        jefatura = curso is None or curso.es_jefatura
+        permitidas = datos.asignaturas_del_curso(curso) if curso else datos.asignaturas()
+        ids_permitidas = {a.id for a in permitidas}
+        principal = "mat" if jefatura or not curso.solo_asignaturas else curso.solo_asignaturas[0]
+        nombre_principal = datos.asignatura(principal).nombre if datos.asignatura(principal) else "Matemáticas"
 
         cabecera = Superficie(spacing=dp(14))
         fila = Fila(spacing=dp(14))
@@ -81,59 +90,69 @@ class PantallaFichaEstudiante(PantallaBase):
         fila.add_widget(textos)
         cabecera.add_widget(fila)
         metricas = Fila()
-        mate = ficha.promedio("mat")
-        metricas.add_widget(Metrica(EscalaNotas.formatear(mate), "Matemáticas",
-                                    tinta=Paleta.POR_CATEGORIA_NOTA[EscalaNotas.categoria(mate)][0]))
-        metricas.add_widget(Metrica(EscalaNotas.formatear(ficha.promedio_general), "Promedio general"))
+        valor = ficha.promedio(principal)
+        metricas.add_widget(Metrica(EscalaNotas.formatear(valor), nombre_principal,
+                                    tinta=Paleta.POR_CATEGORIA_NOTA[EscalaNotas.categoria(valor)][0]))
+        if jefatura:
+            metricas.add_widget(Metrica(EscalaNotas.formatear(ficha.promedio_general), "Promedio general"))
         metricas.add_widget(Metrica(f"{ficha.asistencia} %", "Asistencia"))
         cabecera.add_widget(metricas)
-        cabecera.add_widget(Boton("Gestionar cuenta y apoderado", icono="settings", variante="contorno",
-                                  acento=self.ACENTO, alto=42, tamano=13.5,
-                                  al_presionar=lambda: abrir_gestion_estudiante(self.app, ficha)))
+        if jefatura:                       # la cuenta del estudiante la maneja el profesor jefe
+            cabecera.add_widget(Boton("Gestionar cuenta y apoderado", icono="settings", variante="contorno",
+                                      acento=self.ACENTO, alto=42, tamano=13.5,
+                                      al_presionar=lambda: abrir_gestion_estudiante(self.app, ficha)))
         c.add_widget(cabecera)
-        if ficha.necesita_refuerzo:
-            c.add_widget(CajaNota("Sugerencia", f"{nombre} tiene promedio bajo 5,0 en Matemáticas. Revisa sus "
+        if ficha.necesita_refuerzo_en(principal):
+            c.add_widget(CajaNota("Sugerencia", f"{nombre} tiene promedio bajo 5,0 en {nombre_principal}. Revisa sus "
                                   "notas y desbloquea los temas donde más le cuesta.", icono="lightbulb",
                                   tinta=Paleta.AMBAR, fondo=Paleta.DESTACADOR_SUAVE))
 
         c.add_widget(tarjeta_asistencia(ficha, self.ACENTO))
         c.add_widget(tarjeta_efecto(self.app.datos.metricas_de(ficha), "docente", nombre))
 
-        c.add_widget(encabezado_seccion("Temas de Matemáticas", f"Activa un tema para que {nombre} lo vea en su "
+        c.add_widget(encabezado_seccion("Temas de refuerzo", f"Activa un tema para que {nombre} lo vea en su "
                                         "app. Bloquearlo no borra su avance."))
-        lista = Superficie(padding=(dp(16), dp(4)), spacing=0)
         refuerzos = {r.tema_id: r for r in ficha.refuerzos}
-        for indice, tema in enumerate(self.app.datos.temas()):
-            refuerzo = refuerzos.get(tema.id)
-            activo = bool(refuerzo and refuerzo.activo)
-            mejor = ficha.mejor_intento(tema.id)
-            if activo:
-                detalle = refuerzo.nombre_estado + (f", mejor resultado {mejor.porcentaje} %" if mejor else "")
-            elif refuerzo:
-                detalle = f"Bloqueado (antes: {refuerzo.nombre_estado.lower()})"
-            else:
-                detalle = f"Bloqueado, {tema.nivel}"
-            interruptor = Interruptor(activo=activo, acento=self.ACENTO)
-            interruptor.bind(activo=partial(self._cambiar, tema))
-            if indice:
-                lista.add_widget(Separador())
-            lista.add_widget(FilaLista(tema.titulo, detalle,
-                                       inicio=InsigniaIcono(tema.icono, tinta=self.ACENTO if activo else Paleta.TINTA_TENUE,
-                                                            fondo=Paleta.PIZARRA_SUAVE if activo else Paleta.GRIS_SUAVE,
-                                                            lado=38),
-                                       fin=interruptor))
-        c.add_widget(lista)
+        curso_id = ficha.curso.id if ficha.curso else None
+        for asignatura, temas in self.app.datos.temas_por_asignatura(curso_id):
+            if asignatura.id not in ids_permitidas:
+                continue
+            c.add_widget(Texto(asignatura.nombre, tamano=14, fuente=Tipografia.SEMI, color_texto=Paleta.TINTA_SUAVE))
+            lista = Superficie(padding=(dp(16), dp(4)), spacing=0)
+            for indice, tema in enumerate(temas):
+                refuerzo = refuerzos.get(tema.id)
+                activo = bool(refuerzo and refuerzo.activo)
+                mejor = ficha.mejor_intento(tema.id)
+                if activo:
+                    detalle = refuerzo.nombre_estado + (f", mejor resultado {mejor.porcentaje} %" if mejor else "")
+                elif refuerzo:
+                    detalle = f"Bloqueado (antes: {refuerzo.nombre_estado.lower()})"
+                else:
+                    detalle = f"Bloqueado, {tema.nivel}"
+                interruptor = Interruptor(activo=activo, acento=self.ACENTO)
+                interruptor.bind(activo=partial(self._cambiar, tema))
+                if indice:
+                    lista.add_widget(Separador())
+                lista.add_widget(FilaLista(tema.titulo, detalle,
+                                           inicio=InsigniaIcono(tema.icono, tinta=self.ACENTO if activo else Paleta.TINTA_TENUE,
+                                                                fondo=Paleta.PIZARRA_SUAVE if activo else Paleta.GRIS_SUAVE,
+                                                                lado=38),
+                                           fin=interruptor))
+            c.add_widget(lista)
 
-        c.add_widget(encabezado_seccion("Notas por asignatura"))
+        c.add_widget(encabezado_seccion("Notas por asignatura", "Toca una asignatura para agregar, corregir o "
+                                        "borrar notas." if curso else ""))
         notas = Superficie(padding=(dp(16), dp(4)), spacing=0)
-        for indice, asignatura in enumerate(self.app.datos.asignaturas()):
+        for indice, asignatura in enumerate(permitidas):
             valores = "   ".join(EscalaNotas.formatear(n) for n in ficha.notas_de(asignatura.id)) or "Sin notas"
             if indice:
                 notas.add_widget(Separador())
             notas.add_widget(FilaLista(asignatura.nombre, valores,
                                        inicio=InsigniaIcono(asignatura.icono, tinta=asignatura.color,
                                                             fondo=color(asignatura.color, 0.12), lado=36),
-                                       fin=insignia_nota(ficha.promedio(asignatura.id), lado=40)))
+                                       fin=insignia_nota(ficha.promedio(asignatura.id), lado=40),
+                                       al_presionar=(lambda a=asignatura: abrir_notas_de_asignatura(
+                                           self.app, ficha, curso, a, self.actualizar)) if curso else None))
         c.add_widget(notas)
 
         c.add_widget(encabezado_seccion("Historial de pruebas"))

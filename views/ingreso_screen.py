@@ -38,7 +38,7 @@ class Portada(ConCuadricula, BoxLayout):
                                        tamano_icono=24, pos_hint={"center_y": 0.5}))
         marca.add_widget(Texto("Tutor Educa", tamano=27, fuente=Tipografia.NEGRITA, pos_hint={"center_y": 0.5}))
         self.add_widget(marca)
-        self.add_widget(Texto("Refuerzo de matemáticas para 5° a 8° básico, con o sin internet.",
+        self.add_widget(Texto("Refuerzo escolar para 5° a 8° básico, con o sin internet.",
                               tamano=14, color_texto=Paleta.TINTA_SUAVE))
         self.add_widget(Espacio(6))
         self.add_widget(Texto("3x − 5 = 10", tamano=25, fuente=Tipografia.CUADERNO,

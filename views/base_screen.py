@@ -20,7 +20,9 @@ from kivy.uix.scrollview import ScrollView
 from kivymd.uix.screen import MDScreen
 
 from views.componentes import Columna
+from services.recorrido import VERSION_RECORRIDO, clave_recorrido, pasos_de
 from views.estilo import Paleta, Tipografia, color
+from views.recorrido import CapaRecorrido
 from views.navegacion import BarraInferior, BarraSuperior
 
 
@@ -166,8 +168,51 @@ class PantallaConPestanas(PantallaBase):
         if self.app.usuario is None:
             return
         self._zona_superior.clear_widgets()
-        self._zona_superior.add_widget(BarraSuperior(self.app, self.titulo(), self.subtitulo(), acento=self.ACENTO))
+        self._barra_superior = BarraSuperior(self.app, self.titulo(), self.subtitulo(), acento=self.ACENTO,
+                                             al_ayuda=self.iniciar_recorrido)
+        self._zona_superior.add_widget(self._barra_superior)
         self.dibujar_pestana(conservar_posicion=True)
+        if not self._recorrido_visto() and self._recorrido is None:
+            Clock.schedule_once(lambda _dt: None if self._recorrido_visto() else self.iniciar_recorrido(), 0.6)
+
+    # --- Recorrido de bienvenida (la primera vez; se repite con «?») -------------------------------------
+    _recorrido = None
+
+    def _recorrido_visto(self) -> bool:
+        usuario = self.app.usuario
+        return usuario is None or self.app.local.preferencia(clave_recorrido(usuario.id)) == VERSION_RECORRIDO
+
+    def iniciar_recorrido(self, *_) -> None:
+        if self.app.usuario is None or self._recorrido is not None or self.manager is None \
+                or self.manager.current_screen is not self:
+            return
+        pasos = pasos_de(self.app.usuario.rol)
+        if not pasos:
+            return
+        inicial = self.pestana
+        self._recorrido = CapaRecorrido(pasos, self._objetivo_recorrido, self._mostrar_paso,
+                                        lambda: self._terminar_recorrido(inicial), acento=self.ACENTO).abrir()
+
+    def _objetivo_recorrido(self, objetivo: str):
+        barra = getattr(self, "_barra_superior", None)
+        if objetivo == "ayuda":
+            return barra.boton_ayuda if barra else None
+        if objetivo == "conexion":
+            return barra.pildora if barra else None
+        if objetivo.startswith("pestana:"):
+            return self.barra_inferior.botones.get(objetivo.split(":", 1)[1])
+        return None
+
+    def _mostrar_paso(self, paso) -> None:
+        if paso.pestana and paso.pestana != self.pestana and paso.pestana in self.barra_inferior.botones:
+            self.cambiar_pestana(paso.pestana)
+
+    def _terminar_recorrido(self, pestana_inicial: str) -> None:
+        self._recorrido = None
+        if self.app.usuario is not None:
+            self.app.local.guardar_preferencia(clave_recorrido(self.app.usuario.id), VERSION_RECORRIDO)
+        if self.pestana != pestana_inicial:
+            self.cambiar_pestana(pestana_inicial)
 
     def dibujar_pestana(self, conservar_posicion: bool = True) -> None:
         if self._scroll is not None and self._pestana_dibujada:

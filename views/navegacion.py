@@ -78,7 +78,7 @@ class BarraSuperior(_ConLinea, ConFondo, BoxLayout):
     """Barra de arriba: avatar o botón volver, título, estado de conexión y salir."""
 
     def __init__(self, app, titulo: str, subtitulo: str = "", acento=Paleta.AZUL, volver: bool = False,
-                 mostrar_salir: bool = True, **kwargs):
+                 mostrar_salir: bool = True, al_ayuda=None, **kwargs):
         super().__init__(orientation="horizontal", size_hint_y=None, height=dp(64),
                          padding=(dp(10), dp(8), dp(6), dp(8)), spacing=dp(10),
                          color_fondo=color(Paleta.SUPERFICIE), radio=0, **kwargs)
@@ -94,7 +94,13 @@ class BarraSuperior(_ConLinea, ConFondo, BoxLayout):
         if subtitulo:
             textos.add_widget(self._linea_texto(subtitulo, 12.5, Tipografia.NORMAL, Paleta.TINTA_SUAVE, "top"))
         self.add_widget(textos)
-        self.add_widget(PildoraConexion(app, pos_hint=centro))
+        self.pildora = PildoraConexion(app, pos_hint=centro)
+        self.add_widget(self.pildora)
+        self.boton_ayuda = None
+        if al_ayuda is not None:                     # «?»: repetir el recorrido de bienvenida
+            self.boton_ayuda = BotonIcono("circle-help", al_presionar=al_ayuda, tinta=Paleta.TINTA_SUAVE, lado=40,
+                                          tamano=19, pos_hint=centro)
+            self.add_widget(self.boton_ayuda)
         if mostrar_salir:
             self.add_widget(BotonIcono("log-out", al_presionar=app.cerrar_sesion, tinta=Paleta.TINTA_SUAVE,
                                        lado=40, tamano=19, pos_hint=centro))

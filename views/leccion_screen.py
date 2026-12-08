@@ -59,6 +59,7 @@ class PantallaLeccion(PantallaBase):
         self.nota_previa = nota_previa
         self.seccion = "aprende"
         self.sesion = None
+        self._desarrollo: dict[int, str] = {}      # borrador de cada pregunta (solo en memoria: no se guarda ni envía)
         self._reiniciar_pregunta()
         if estudiante_id and not self.vista_previa:
             self.app.datos.iniciar_tema(estudiante_id, tema_id)   # «Nuevo» pasa a «En curso»
@@ -203,6 +204,14 @@ class PantallaLeccion(PantallaBase):
                                     al_confirmar=self._comprobar, acento=self.acento)
             self.campo.entrada.readonly = respondida
             tarjeta.add_widget(self.campo)
+
+        # Hoja de desarrollo: para hacer los cálculos o anotar ideas antes de responder (no se corrige ni se envía).
+        borrador = CampoTexto("Tu desarrollo", multilinea=True, alto=130,
+                              texto=self._desarrollo.get(sesion.indice, ""), acento=self.acento)
+        borrador.entrada.bind(text=lambda _i, texto, n=sesion.indice: self._desarrollo.__setitem__(n, texto))
+        tarjeta.add_widget(borrador)
+        tarjeta.add_widget(Texto("Borrador para tus cálculos o ideas: no se corrige ni se envía.", tamano=12,
+                                 color_texto=Paleta.TINTA_TENUE))
 
         if self._pista_visible and not respondida:
             tarjeta.add_widget(CajaNota("Pista", pregunta.pista, icono="lightbulb", tinta=Paleta.AMBAR,
