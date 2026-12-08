@@ -9,7 +9,12 @@ Carga un COLEGIO DE DEMOSTRACIÓN en el servidor real, para que docentes lo prue
 
 En el servidor (desde la carpeta de siempre), sin reconstruir nada:
 
-    tutor exec -T api python - < backend/cargar_demo.py
+    tutor exec -T api python - < backend/cargar_demo.py                       (contraseña al azar)
+    tutor exec -T api python - --clave CLAVE-FACIL < backend/cargar_demo.py   (la contraseña que elijas)
+
+Cambiar la contraseña de todas las cuentas de la demo ya cargada:
+
+    tutor exec -T api python - --cambiar-clave CLAVE-FACIL < backend/cargar_demo.py
 
 Cuando termine la prueba, se suspende el colegio (nadie de él puede ingresar):
 
@@ -118,7 +123,31 @@ def cargar(repo, clave: str, hoy: date | None = None) -> dict:
     return {"colegio_id": colegio, "curso_id": curso, "cuentas": cuentas}
 
 
+def cambiar_clave(repo, clave: str) -> int:
+    """Pone la misma contraseña a todas las cuentas de la demo (solo las de @demo.tutoreduca.cl)."""
+    from services.seguridad import GestorClaves
+    hash_clave = GestorClaves.generar_hash(clave)
+    filas = repo.bd.consultar("SELECT id FROM usuarios WHERE correo LIKE ?", (f"%@{DOMINIO}",))
+    with repo.bd.transaccion():
+        for fila in filas:
+            repo.bd.ejecutar("UPDATE usuarios SET clave_hash = ? WHERE id = ?", (hash_clave, fila["id"]))
+    return len(filas)
+
+
 def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="Colegio de demostración de Tutor Educa.")
+    parser.add_argument("--clave", help="contraseña para todas las cuentas (si no, una al azar)")
+    parser.add_argument("--cambiar-clave", metavar="CLAVE", help="cambia la contraseña de la demo ya cargada")
+    opciones = parser.parse_args()
+    from services.validaciones import validar_clave_nueva
+    for elegida in (opciones.clave, opciones.cambiar_clave):
+        if elegida is not None:
+            try:
+                validar_clave_nueva(elegida)
+            except ValueError as error:
+                print(f"Esa contraseña no sirve: {error}")
+                return 1
     from backend.ajustes import Ajustes, AjustesInvalidos
     from models.datos.servidor import GestorServidor
     try:
@@ -130,7 +159,12 @@ def main() -> int:
     if gestor.servidor is None:
         print(f"No se pudo conectar a la base de datos. {gestor.diagnostico}")
         return 1
-    clave = clave_al_azar()
+    if opciones.cambiar_clave:
+        cambiadas = cambiar_clave(gestor.servidor, opciones.cambiar_clave)
+        print(f"Listo: {cambiadas} cuentas de la demo ahora usan la contraseña {opciones.cambiar_clave}" if cambiadas
+              else "No hay cuentas de la demo: primero cárgala (sin --cambiar-clave).")
+        return 0 if cambiadas else 1
+    clave = opciones.clave or clave_al_azar()
     try:
         resultado = cargar(gestor.servidor, clave)
     except Exception as error:                     # todo o nada: si algo falla, no queda nada a medias
