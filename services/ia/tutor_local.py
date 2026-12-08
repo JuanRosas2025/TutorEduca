@@ -69,12 +69,11 @@ class TutorLocal:
             return (f"Hola, {nombre}. Soy el asistente para familias de Tutor Educa. Puedo contarte cómo va "
                     f"{hijo}, qué está reforzando y darte ideas simples para apoyar en casa. ¿Por dónde partimos?")
         if contexto.tema:
-            return (f"¡Hola, {nombre}! Soy tu tutor de matemáticas. Hoy trabajamos **{contexto.tema.titulo}**. "
+            return (f"¡Hola, {nombre}! Soy tu tutor. Hoy trabajamos **{contexto.tema.titulo}**. "
                     "Puedo explicarte el tema, mostrarte un ejemplo resuelto o hacerte una mini prueba. "
                     "¿Qué te gustaría?")
-        return (f"¡Hola, {nombre}! Soy tu tutor de matemáticas. Cuéntame qué tema quieres repasar "
-                "(fracciones, enteros, porcentajes, potencias, ecuaciones, proporcionalidad o Pitágoras) "
-                "o escribe tu duda.")
+        return (f"¡Hola, {nombre}! Soy tu tutor. Cuéntame qué tema quieres repasar "
+                "(de Matemáticas, Lenguaje, Ciencias o Historia) o escribe tu duda.")
 
     def responder(self, contexto, estado: EstadoTutorLocal, texto: str) -> str:
         if contexto.modo == "apoderado":

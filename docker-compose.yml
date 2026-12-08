@@ -7,8 +7,17 @@
 #
 # Solo Caddy (80/443) está abierto a internet. La API y la base de datos quedan en una red privada.
 
+# Los registros (con correos e IP de cada ingreso) no se guardan para siempre: como máximo 3 archivos de 10 MB por
+# servicio; lo más antiguo se borra solo. Ver la Política de privacidad (registro de ingresos).
+x-registros: &registros
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   caddy:
+    logging: *registros
     image: caddy:2
     restart: unless-stopped
     ports: ["80:80", "443:443"]
@@ -20,6 +29,7 @@ services:
     depends_on: [api]
 
   api:
+    logging: *registros
     build: { context: ., dockerfile: backend/Dockerfile }
     restart: unless-stopped
     expose: ["8000"]
@@ -45,6 +55,7 @@ services:
       db: { condition: service_healthy }
 
   db:
+    logging: *registros
     image: mysql:8.4
     restart: unless-stopped
     expose: ["3306"]

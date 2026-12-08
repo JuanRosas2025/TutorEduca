@@ -94,7 +94,8 @@ class PruebasAccionesDocente(unittest.TestCase):
     @staticmethod
     def ficha(id, riesgo, temas=(), apoderado="Ana"):
         refuerzos = [SimpleNamespace(tema_id=t, activo=True) for t in temas]
-        return SimpleNamespace(estudiante=SimpleNamespace(id=id), necesita_refuerzo=riesgo, refuerzos=refuerzos,
+        return SimpleNamespace(estudiante=SimpleNamespace(id=id), necesita_refuerzo=riesgo,
+                               necesita_refuerzo_en=lambda _asignatura, r=riesgo: r, refuerzos=refuerzos,
                                refuerzos_activos=refuerzos, apoderado_nombre=apoderado)
 
     @staticmethod
@@ -219,7 +220,8 @@ class PruebasBasicas(unittest.TestCase):
     def test_contenido_coherente(self):
         """Cada respuesta guardada debe ser aceptada por el corrector (evita errores en la materia)."""
         datos = DatosIniciales().contenido()
-        self.assertEqual(len(datos["temas"]), 7)
+        self.assertEqual(len([t for t in datos["temas"] if t["asignatura_id"] == "mat"]), 7)
+        self.assertEqual({t["asignatura_id"] for t in datos["temas"]}, {"mat", "len", "cie", "his"})
         c = CorrectorRespuestas()
         for fila in datos["preguntas"]:
             p = Pregunta(fila["id"], fila["tema_id"], fila["orden"], fila["enunciado"], fila["tipo"],
@@ -267,7 +269,8 @@ class PruebasConServidor(unittest.TestCase):
         return f"{usuario}@{DatosIniciales.DOMINIO}"
 
     def test_materia_disponible_antes_del_primer_ingreso(self):
-        self.assertEqual(len(self.local.temas()), 7)
+        self.assertEqual(len(self.local.temas("mat")), 7)
+        self.assertEqual(len(self.local.temas()), 14)
         self.assertEqual(len(self.local.preguntas("mat-ecuaciones")), 5)
 
     def test_rol_segun_correo(self):

@@ -77,5 +77,18 @@ class PruebasMarcadoresYPrompt(unittest.TestCase):
         self.assertGreaterEqual(seg.estimar_tokens("a" * 300), 100)
 
 
+class PruebasAvisoTutor(unittest.TestCase):
+    def test_el_aviso_pide_no_compartir_datos_y_menciona_ayuda(self):
+        estudiante = " ".join(t for _, titulo, texto in seg.AVISO_TUTOR["estudiante"] for t in (titulo, texto))
+        self.assertIn("No compartas información personal", estudiante)
+        for frase in ("inteligencia artificial", "147", "*4141", "adulto"):
+            self.assertIn(frase, estudiante)
+        apoderado = " ".join(t for _, titulo, texto in seg.AVISO_TUTOR["apoderado"] for t in (titulo, texto))
+        self.assertIn("promedios", apoderado)
+
+    def test_la_preferencia_se_borra_con_los_datos_del_telefono(self):
+        self.assertTrue(seg.clave_aviso_tutor(7).startswith("usuario."))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -57,7 +57,10 @@ class Dialogo(ModalView):
 
         botones = [("Entendido", None, "primario")] if botones is None else botones
         if botones:
-            fila = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
+            # Con más de dos botones van uno debajo del otro: en un teléfono no caben tres en una fila.
+            vertical = len(botones) > 2
+            fila = BoxLayout(orientation="vertical" if vertical else "horizontal", size_hint_y=None, spacing=dp(10),
+                             height=dp(48) * len(botones) + dp(10) * (len(botones) - 1) if vertical else dp(48))
             for texto_boton, accion, variante, *extra in botones:
                 fila.add_widget(Boton(texto_boton, variante=variante, acento=tinta, icono=extra[0] if extra else "",
                                       al_presionar=partial(self._presionar, accion)))

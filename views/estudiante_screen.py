@@ -105,7 +105,7 @@ class PantallaEstudiante(PantallaConPestanas):
         cabecera.add_widget(InsigniaIcono(tema.icono, tinta=Paleta.AZUL, lado=46, tamano_icono=22, pos_hint=CENTRO))
         textos = Columna(spacing=dp(2), pos_hint=CENTRO)
         textos.add_widget(Texto(tema.titulo, tamano=16, fuente=Tipografia.SEMI))
-        textos.add_widget(Texto(tema.nivel, tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
+        textos.add_widget(Texto(self.app.datos.etiqueta_tema(tema), tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
         cabecera.add_widget(textos)
         cabecera.add_widget(Etiqueta(refuerzo.nombre_estado, tinta=tinta_estado, fondo=fondo_estado, pos_hint=CENTRO))
         tarjeta.add_widget(cabecera)
@@ -261,7 +261,7 @@ class PantallaEstudiante(PantallaConPestanas):
         cabecera = Fila(spacing=dp(12))
         cabecera.add_widget(InsigniaIcono("bot", lado=50, tamano_icono=26, pos_hint=CENTRO))
         textos = Columna(spacing=dp(3), pos_hint=CENTRO)
-        textos.add_widget(Texto("Tu tutor de matemáticas", tamano=17, fuente=Tipografia.SEMI))
+        textos.add_widget(Texto("Tu tutor de estudio", tamano=17, fuente=Tipografia.SEMI))
         textos.add_widget(Texto("Te explica tus dudas, te muestra ejemplos resueltos y te toma una mini prueba.",
                                 tamano=13.5, color_texto=Paleta.TINTA_SUAVE))
         cabecera.add_widget(textos)
@@ -273,11 +273,11 @@ class PantallaEstudiante(PantallaConPestanas):
         lista = Superficie(padding=(dp(16), dp(4)), spacing=0)
         activos = [r for r in (self.ficha.refuerzos_activos if self.ficha else []) if r.tema]
         for refuerzo in activos:
-            lista.add_widget(FilaLista(refuerzo.tema.titulo, refuerzo.tema.nivel,
+            lista.add_widget(FilaLista(refuerzo.tema.titulo, self.app.datos.etiqueta_tema(refuerzo.tema),
                                         inicio=InsigniaIcono(refuerzo.tema.icono, lado=38),
                                         al_presionar=lambda t=refuerzo.tema_id: self.app.abrir_chat_estudiante(t)))
             lista.add_widget(Separador())
-        lista.add_widget(FilaLista("Otra duda de matemáticas", "Pregunta libre sobre cualquier tema",
+        lista.add_widget(FilaLista("Otra duda", "Pregunta libre sobre cualquier asignatura",
                                     inicio=InsigniaIcono("circle-help", tinta=Paleta.TINTA_SUAVE, lado=38),
                                     al_presionar=lambda: self.app.abrir_chat_estudiante(None)))
         c.add_widget(lista)

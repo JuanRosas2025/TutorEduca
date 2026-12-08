@@ -19,6 +19,8 @@ from views.componentes import BotonIcono, CampoTexto, Chip, Columna, ConFondo, I
 from views.estilo import FormatoTexto, Paleta, Tipografia, color
 from views.navegacion import BarraSuperior, _ConLinea
 from views.base_screen import FondoPapel, PantallaBase, crear_desplazable
+from views.dialogos import Dialogo
+from services.tutor_seguridad import AVISO_TUTOR, VERSION_AVISO_TUTOR, clave_aviso_tutor
 
 RAPIDAS_ESTUDIANTE = ["Explícame el tema", "Dame un ejemplo", "Hazme una prueba", "Dame una pista", "No entendí"]
 RAPIDAS_APODERADO = ["¿Cómo va en sus notas?", "¿Qué está reforzando?", "¿Cómo lo apoyo en casa?",
@@ -126,9 +128,43 @@ class PantallaChat(PantallaBase):
         self._dibujar_mensajes()
         self._dibujar_rapidas()
         self._dibujar_entrada()
+        if not self._aviso_visto():
+            Clock.schedule_once(lambda _dt: self.mostrar_aviso(primera_vez=True), 0.3)
+            return                      # la pregunta inicial (si había) espera a que acepte el aviso
         if self._pregunta_inicial:
             pregunta, self._pregunta_inicial = self._pregunta_inicial, None
             Clock.schedule_once(lambda _dt: self.enviar(pregunta), 0.4)
+
+    # --- Aviso de seguridad (la primera vez y cuando cambia su versión) ----------------------------
+    def _aviso_visto(self) -> bool:
+        usuario = self.app.usuario
+        return usuario is None or self.app.local.preferencia(clave_aviso_tutor(usuario.id)) == VERSION_AVISO_TUTOR
+
+    def mostrar_aviso(self, primera_vez: bool = False) -> None:
+        puntos = AVISO_TUTOR["apoderado" if self._es_apoderado else "estudiante"]
+        contenido = Columna(spacing=dp(12))
+        for icono, titulo, texto in puntos:
+            fila = BoxLayout(orientation="horizontal", spacing=dp(10), size_hint_y=None)
+            columna = Columna(spacing=dp(2))
+            columna.add_widget(Texto(titulo, tamano=14.5, fuente=Tipografia.SEMI))
+            columna.add_widget(Texto(texto, tamano=13, color_texto=Paleta.TINTA_SUAVE))
+            fila.add_widget(InsigniaIcono(icono, self.acento, lado=34, tamano_icono=17, pos_hint={"top": 1}))
+            fila.add_widget(columna)
+            columna.bind(height=lambda w, h, f=fila: setattr(f, "height", max(h, dp(34))))
+            contenido.add_widget(fila)
+        if primera_vez:
+            botones = [("Volver", self.app.volver, "contorno"), ("Entendido", self._aceptar_aviso, "primario")]
+        else:
+            botones = [("Entendido", None, "primario")]
+        Dialogo("Antes de usar el tutor", contenido=contenido, botones=botones, icono="shield-check",
+                tinta=self.acento, cerrar_al_tocar_fuera=not primera_vez).open()
+
+    def _aceptar_aviso(self) -> None:
+        if self.app.usuario is not None:
+            self.app.local.guardar_preferencia(clave_aviso_tutor(self.app.usuario.id), VERSION_AVISO_TUTOR)
+        if self._pregunta_inicial:
+            pregunta, self._pregunta_inicial = self._pregunta_inicial, None
+            Clock.schedule_once(lambda _dt: self.enviar(pregunta), 0.3)
 
     def al_cambiar_datos(self) -> None:
         self._dibujar_entrada()
@@ -141,6 +177,8 @@ class PantallaChat(PantallaBase):
         else:
             aviso = "Modo demostración: responde el tutor integrado de Tutor Educa."
         self.lista.add_widget(Texto(aviso, tamano=11.5, color_texto=Paleta.TINTA_TENUE, alinear="center"))
+        self.lista.add_widget(Chip("¿Cómo uso el tutor con seguridad?", acento=self.acento, icono="shield-check",
+                                   al_presionar=self.mostrar_aviso, pos_hint={"center_x": 0.5}))
         for mensaje in self.conversacion.mensajes:
             self.lista.add_widget(Burbuja(mensaje.rol, mensaje.texto, self.acento, mensaje.nota))
         self._escribiendo = None
@@ -162,7 +200,8 @@ class PantallaChat(PantallaBase):
     def _dibujar_entrada(self) -> None:
         self._zona_entrada.clear_widgets()
         hay_internet = self.app.internet
-        sugerencia = ("Escribe tu pregunta…" if self._es_apoderado else "Escribe tu duda…") if hay_internet \
+        sugerencia = ("Escribe tu pregunta, sin datos personales…" if self._es_apoderado
+                      else "Escribe tu duda (sin datos personales)…") if hay_internet \
             else "Sin internet: el chat vuelve cuando haya conexión"
         self.campo = CampoTexto(sugerencia, al_confirmar=self.enviar, acento=self.acento, alto=50)
         self.campo.disabled = not hay_internet

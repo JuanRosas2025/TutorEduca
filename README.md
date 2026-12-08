@@ -1,9 +1,9 @@
 # Tutor Educa (prototipo funcional en Kivy)
 
-Tutor de refuerzo de **matemáticas para 5° a 8° básico** pensado para estudiantes que se atrasan por inasistencias o dificultades de aprendizaje. La app tiene tres perfiles y el **correo define el perfil** al ingresar:
+Tutor de refuerzo escolar para **5° a 8° básico** (Matemáticas, Lenguaje, Ciencias Naturales e Historia) pensado para estudiantes que se atrasan por inasistencias o dificultades de aprendizaje. La app tiene tres perfiles y el **correo define el perfil** al ingresar:
 
 - **Estudiante**: ve sus notas en todas las asignaturas y los temas que su docente le desbloqueó. Cada tema trae materia preescrita (explicación, ejemplos resueltos y una prueba) que se puede estudiar **sin internet**. Con internet puede conversar con un **tutor IA** que explica dudas, muestra ejemplos y toma una mini prueba.
-- **Docente**: ve a su curso, quién necesita refuerzo (promedio de Matemáticas bajo 5,0) y **desbloquea temas por estudiante** o por grupo. También envía avisos a los apoderados y ve quién los leyó. **Pasa lista** marcando solo a quien faltó, ve el calendario del curso (feriados y eventos), agrega eventos y tiene una **calculadora de notas** (exigencia variable, planilla del curso).
+- **Docente**: ve a su curso, quién necesita refuerzo (promedio de Matemáticas bajo 5,0) y **desbloquea temas por estudiante** o por grupo. Desde el **panel web** crea sus propios temas de refuerzo para su curso o ajusta una copia de la materia común (ver `models/contenido/materia.py`). También envía avisos a los apoderados y ve quién los leyó. **Pasa lista** marcando solo a quien faltó, ve el calendario del curso (feriados y eventos), agrega eventos y tiene una **calculadora de notas** (exigencia variable, planilla del curso).
 - **Apoderado/a**: ve cómo va su estudiante, qué está reforzando, recibe consejos concretos para apoyar en casa, lee los avisos de la docente, ve la **asistencia día a día** y los eventos del curso, y puede usar un asistente IA para familias.
 
 Las capturas de pantalla **no se incluyen** en el repositorio para ahorrar espacio: se generan cuando hacen falta con `herramientas/capturar_*.py` (por ejemplo `xvfb-run -a python herramientas/capturar_calendario.py`) y quedan en `capturas/`.

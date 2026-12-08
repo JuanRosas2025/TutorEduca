@@ -80,8 +80,21 @@ class PruebasBaseCompleta(unittest.TestCase):
         self.assertEqual(quitar(entregado), quitar(generar(produccion=True)),
                          "Regenera con: python herramientas/generar_sql_mysql.py --produccion")
 
-    def test_no_quedan_migraciones(self):
-        self.assertEqual(list((RAIZ / "database").glob("migracion_*.sql")), [])
+    def test_migraciones_al_dia_y_sin_borrar_nada(self):
+        """Solo migraciones de una versión a otra, regeneradas desde el esquema, que nunca borran datos."""
+        from herramientas.generar_sql_mysql import generar_migracion_0_10, generar_migracion_0_11
+        esperadas = {"migracion_0.9_a_0.10.sql": (generar_migracion_0_10, "--migracion-0.10"),
+                     "migracion_0.10_a_0.11.sql": (generar_migracion_0_11, "--migracion-0.11")}
+        archivos = sorted((RAIZ / "database").glob("migracion_*.sql"))
+        self.assertEqual(sorted(a.name for a in archivos), sorted(esperadas))
+        quitar = lambda t: re.sub(r"-- Generado el .*", "", t)          # noqa: E731
+        for archivo in archivos:
+            generador, opcion = esperadas[archivo.name]
+            texto = archivo.read_text(encoding="utf-8")
+            self.assertEqual(quitar(texto), quitar(generador()),
+                             f"Regenera con: python herramientas/generar_sql_mysql.py {opcion}")
+            self.assertNotRegex(texto.upper(), r"\b(DROP|TRUNCATE)\b|\bDELETE\s+FROM\b")   # «ON DELETE CASCADE» sí
+            self.assertNotRegex(texto, r"(?m)^\s*USE\s", "la base la elige quien la ejecuta (prueba o real)")
 
     def test_build_tools_fijo_en_cada_perfil(self):
         """Sin versión fija, buildozer pide la build-tools más nueva (a veces una rc que no existe) y falla."""
@@ -92,7 +105,7 @@ class PruebasBaseCompleta(unittest.TestCase):
 
     def test_versiones_coinciden(self):
         self.assertEqual(VERSION, VERSION_APP)
-        self.assertTrue(VERSION.startswith("0.9"))
+        self.assertTrue(VERSION.startswith("0."))
 
 
 if __name__ == "__main__":

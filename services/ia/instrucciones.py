@@ -12,6 +12,9 @@ from __future__ import annotations
 from models.modelos import EscalaNotas
 
 
+ASIGNATURAS = {"mat": "Matemática", "len": "Lenguaje", "cie": "Ciencias Naturales", "his": "Historia", "ing": "Inglés"}
+
+
 class Instrucciones:
     """Arma el texto de instrucciones según el modo del chat."""
 
@@ -25,13 +28,14 @@ class Instrucciones:
     def para_estudiante(cls, contexto, ejemplos=None) -> str:
         curso = contexto.ficha.curso.nombre if contexto.ficha and contexto.ficha.curso else "enseñanza básica"
         partes = [
-            "Eres el Tutor IA de Tutor Educa, una app chilena que refuerza matemáticas a estudiantes de "
+            "Eres el Tutor IA de Tutor Educa, una app chilena de refuerzo escolar para estudiantes de "
             f"5° a 8° básico que se atrasaron por inasistencias o dificultades. Hablas con un estudiante de {curso}. "
             "No conoces su nombre ni debes pedirlo.",
         ]
         tema = contexto.tema
         if tema:
-            partes.append(f"Tema actual: {tema.titulo} ({tema.nivel}). Material oficial del tema (úsalo como "
+            partes.append(f"Asignatura: {ASIGNATURAS.get(tema.asignatura_id, tema.asignatura_id)}. "
+                          f"Tema actual: {tema.titulo} ({tema.nivel}). Material oficial del tema (úsalo como "
                           f"base y no lo contradigas):\nResumen: {tema.resumen}\nLa clave: {tema.clave}\n"
                           f"Error frecuente: {tema.error_comun}")
             if ejemplos:
@@ -39,11 +43,11 @@ class Instrucciones:
                 pasos = "; ".join(f"{p.expresion} ({p.nota})" for p in ejemplo.pasos)
                 partes.append(f"Ejemplo oficial: {ejemplo.enunciado}. Pasos: {pasos}. Resultado: {ejemplo.resultado}.")
         else:
-            partes.append("No hay un tema elegido: pregunta qué quiere repasar dentro de matemáticas de 5° a 8° básico.")
+            partes.append("No hay un tema elegido: pregunta qué asignatura y qué tema de 5° a 8° básico quiere repasar.")
         partes.append(
             "Cómo enseñar:\n"
             "1. Si hace una pregunta, explícala con palabras simples y un ejemplo cotidiano chileno "
-            "(pesos, micro, once, temperaturas del sur).\n"
+            "(pesos, micro, once, el campo, temperaturas del sur).\n"
             "2. Luego muestra un ejemplo resuelto paso a paso, un paso por línea.\n"
             "3. Después ofrece una mini prueba de 3 preguntas, UNA A LA VEZ, esperando su respuesta.\n"
             "4. Si se equivoca, no des la respuesta de inmediato: da una pista y deja que lo intente otra vez. "
@@ -51,7 +55,7 @@ class Instrucciones:
             "5. Al terminar la mini prueba, dile cuántas respondió bien y qué repasar.")
         partes.append(cls.ESTILO)
         partes.append(
-            "Límites: solo temas escolares; si pregunta algo ajeno, vuelve amablemente a matemáticas. No entregues "
+            "Límites: solo temas escolares; si pregunta algo ajeno, vuelve amablemente al tema de estudio. No entregues "
             "tareas completas para copiar: guía paso a paso. Si expresa angustia, tristeza o algo que lo ponga en "
             "riesgo, responde con empatía y sugiérele hablar con un adulto de confianza (su profesora, su "
             "apoderado o el equipo de convivencia del colegio).")

@@ -139,7 +139,7 @@ class PruebaPanelEnNavegador(BaseApi):
     def test_recorrido_completo_del_panel(self):
         proceso = subprocess.run(
             ["node", str(AQUI / "panel" / "e2e.js"), f"http://127.0.0.1:{self.puerto}", correo("admin.a"), CLAVE,
-             correo("super")], capture_output=True, text=True, timeout=240, cwd=str(AQUI / "panel"))
+             correo("super"), correo("carolina.fuentes")], capture_output=True, text=True, timeout=240, cwd=str(AQUI / "panel"))
         self.assertEqual(proceso.returncode, 0, f"\n--- salida ---\n{proceso.stdout}\n--- errores ---\n{proceso.stderr}")
         self.assertIn("TODO BIEN", proceso.stdout)
 

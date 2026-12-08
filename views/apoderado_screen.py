@@ -184,7 +184,7 @@ class PantallaApoderado(PantallaConPestanas):
             tinta, fondo = Paleta.POR_ESTADO[refuerzo.estado]
             if indice:
                 refuerzos.add_widget(Separador())
-            refuerzos.add_widget(FilaLista(refuerzo.tema.titulo, refuerzo.tema.nivel,
+            refuerzos.add_widget(FilaLista(refuerzo.tema.titulo, self.app.datos.etiqueta_tema(refuerzo.tema),
                                             inicio=InsigniaIcono(refuerzo.tema.icono, tinta=self.ACENTO, lado=38),
                                             fin=Etiqueta(refuerzo.nombre_estado, tinta=tinta, fondo=fondo),
                                             al_presionar=lambda: self.cambiar_pestana("refuerzos")))
@@ -215,7 +215,7 @@ class PantallaApoderado(PantallaConPestanas):
             cabecera.add_widget(InsigniaIcono(tema.icono, tinta=self.ACENTO, lado=44, pos_hint=CENTRO))
             textos = Columna(spacing=dp(2), pos_hint=CENTRO)
             textos.add_widget(Texto(tema.titulo, tamano=15.5, fuente=Tipografia.SEMI))
-            textos.add_widget(Texto(tema.nivel, tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
+            textos.add_widget(Texto(self.app.datos.etiqueta_tema(tema), tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
             cabecera.add_widget(textos)
             cabecera.add_widget(Etiqueta(refuerzo.nombre_estado, tinta=tinta, fondo=fondo, pos_hint=CENTRO))
             tarjeta.add_widget(cabecera)
