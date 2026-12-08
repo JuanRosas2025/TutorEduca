@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta
 from models.modelos import EscalaNotas
 from services import calendario
 from services.seguridad import GestorClaves
-from models.contenido.matematicas import ASIGNATURA_ID, TEMAS_MATEMATICAS
+from models.contenido.materia import a_filas, cargar_materia
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -33,9 +33,9 @@ class DatosIniciales:
     # (id, nombre, icono Lucide, color, tiene tutor IA, orden)
     ASIGNATURAS = [
         ("mat", "Matemáticas", "calculator", "#2748C9", 1, 1),
-        ("len", "Lenguaje", "book-open", "#B4235A", 0, 2),
-        ("cie", "Ciencias Naturales", "flask-conical", "#1F8A5B", 0, 3),
-        ("his", "Historia", "landmark", "#A16207", 0, 4),
+        ("len", "Lenguaje", "book-open", "#B4235A", 1, 2),
+        ("cie", "Ciencias Naturales", "flask-conical", "#1F8A5B", 1, 3),
+        ("his", "Historia", "landmark", "#A16207", 1, 4),
         ("ing", "Inglés", "languages", "#6D3FC0", 0, 5),
     ]
     DOCENTE = (1, "carolina.fuentes", "Carolina Fuentes")
@@ -114,31 +114,14 @@ class DatosIniciales:
         asignaturas = [{"id": a, "nombre": n, "icono": i, "color": c, "tiene_tutor": t, "orden": o}
                        for a, n, i, c, t, o in self.ASIGNATURAS]
         temas, ejemplos, preguntas = [], [], []
-        id_ejemplo = id_pregunta = 0
-        for orden, tema in enumerate(TEMAS_MATEMATICAS, start=1):
-            temas.append({
-                "id": tema["id"], "asignatura_id": ASIGNATURA_ID, "titulo": tema["titulo"],
-                "nivel": tema["nivel"], "orden": orden, "icono": tema["icono"],
-                "resumen": tema["resumen"], "contenido": "\n\n".join(tema["contenido"]),
-                "clave": tema["clave"], "error_comun": tema["error_comun"],
-                "consejo_apoderado": tema["consejo_apoderado"],
-            })
-            for n, ejemplo in enumerate(tema["ejemplos"], start=1):
-                id_ejemplo += 1
-                ejemplos.append({
-                    "id": id_ejemplo, "tema_id": tema["id"], "orden": n, "titulo": ejemplo["titulo"],
-                    "enunciado": ejemplo["enunciado"], "pasos": "\n".join(ejemplo["pasos"]),
-                    "resultado": ejemplo["resultado"], "comprobacion": ejemplo["comprobacion"],
-                })
-            for n, pregunta in enumerate(tema["preguntas"], start=1):
-                id_pregunta += 1
-                preguntas.append({
-                    "id": id_pregunta, "tema_id": tema["id"], "orden": n,
-                    "enunciado": pregunta["enunciado"], "tipo": pregunta["tipo"],
-                    "alternativas": "|".join(pregunta["alternativas"]),
-                    "respuesta": pregunta["respuesta"], "pista": pregunta["pista"],
-                    "explicacion": pregunta["explicacion"],
-                })
+        ordenes: dict[str, int] = {}
+        for asignatura_id, tema in cargar_materia():          # archivos JSON de models/contenido/materia/
+            ordenes[asignatura_id] = ordenes.get(asignatura_id, 0) + 1
+            fila, filas_ej, filas_pr = a_filas(asignatura_id, tema, ordenes[asignatura_id], len(ejemplos),
+                                               len(preguntas))
+            temas.append(fila)
+            ejemplos += filas_ej
+            preguntas += filas_pr
         return {"asignaturas": asignaturas, "temas": temas, "ejemplos": ejemplos, "preguntas": preguntas}
 
     def todo(self) -> dict[str, list[dict]]:
@@ -160,7 +143,8 @@ class DatosIniciales:
                 for n, nota in enumerate(lista, start=1):
                     id_nota += 1
                     calificaciones.append({
-                        "id": id_nota, "estudiante_id": estudiante_id, "asignatura_id": asignatura_id,
+                        "id": id_nota, "codigo": f"nota-{id_nota}", "estudiante_id": estudiante_id,
+                        "asignatura_id": asignatura_id,
                         "nota": nota, "descripcion": f"Evaluación {n}",
                         "fecha": self._fecha_hora(70 - 25 * n)[:10],
                     })

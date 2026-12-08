@@ -1,0 +1,79 @@
+{
+  "asignatura_id": "his",
+  "nombre": "Historia",
+  "nota": "Temas de partida escritos para el piloto: las docentes deben revisarlos y ajustarlos a su curso.",
+  "temas": [
+    {
+      "id": "his-coordenadas",
+      "titulo": "Latitud y longitud",
+      "nivel": "5° básico",
+      "icono": "globe",
+      "resumen": "Las coordenadas geográficas (latitud y longitud) permiten ubicar cualquier lugar de la Tierra con precisión.",
+      "contenido": [
+        "Para ubicar lugares en la Tierra se usa una red de líneas imaginarias: los paralelos y los meridianos.",
+        "Los paralelos son círculos paralelos a la línea del Ecuador. La latitud es la distancia de un lugar al Ecuador y se mide en grados, de 0° a 90° hacia el norte o hacia el sur. Chile está en el hemisferio sur, por eso su latitud es sur.",
+        "Los meridianos van de polo a polo. La longitud es la distancia de un lugar al meridiano de Greenwich (0°) y se mide de 0° a 180° hacia el este o hacia el oeste. Chile está al oeste de Greenwich.",
+        "Juntas, la latitud y la longitud forman las coordenadas geográficas: un par de datos que indica un único punto del planeta."
+      ],
+      "clave": "Latitud: norte o sur del Ecuador. Longitud: este u oeste de Greenwich.",
+      "error_comun": "Confundir paralelos con meridianos. Truco: los paralelos son «horizontales» como los peldaños de una escalera; los meridianos van de polo a polo.",
+      "consejo_apoderado": "Busquen juntos su comuna en un mapa o en el celular y miren sus coordenadas: ¿es latitud norte o sur?",
+      "ejemplos": [
+        {
+          "titulo": "Ubicar un punto en el mapa",
+          "enunciado": "Un lugar está a 39° de latitud sur y 72° de longitud oeste. ¿En qué hemisferios está?",
+          "pasos": [
+            "39° S || Está al sur del Ecuador: hemisferio sur.",
+            "72° O || Está al oeste de Greenwich: hemisferio occidental.",
+            "Hemisferio sur y occidental || Ahí está, por ejemplo, la zona de Temuco."
+          ],
+          "resultado": "Hemisferio sur y hemisferio occidental.",
+          "comprobacion": "Todo Chile continental está al sur del Ecuador y al oeste de Greenwich."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "¿Cuál es la línea de latitud 0°?", "alternativas": ["El meridiano de Greenwich", "La línea del Ecuador", "El Trópico de Capricornio", "El Polo Sur"], "respuesta": "La línea del Ecuador", "pista": "Divide la Tierra en hemisferio norte y sur.", "explicacion": "La latitud se mide desde el Ecuador, que es el paralelo 0°."},
+        {"tipo": "verdadero_falso", "enunciado": "Chile está en el hemisferio sur.", "respuesta": "Verdadero", "pista": "¿Está al norte o al sur del Ecuador?", "explicacion": "Todo Chile continental está al sur de la línea del Ecuador."},
+        {"tipo": "alternativas", "enunciado": "La longitud se mide desde:", "alternativas": ["El Ecuador", "El meridiano de Greenwich", "El Polo Norte", "La cordillera de los Andes"], "respuesta": "El meridiano de Greenwich", "pista": "Es el meridiano 0°.", "explicacion": "La longitud indica cuántos grados al este o al oeste del meridiano de Greenwich está un lugar."},
+        {"tipo": "verdadero_falso", "enunciado": "Los meridianos son líneas que van de polo a polo.", "respuesta": "Verdadero", "pista": "Piensa en los gajos de una naranja.", "explicacion": "Los meridianos unen el Polo Norte con el Polo Sur."},
+        {"tipo": "alternativas", "enunciado": "¿Qué datos forman las coordenadas geográficas?", "alternativas": ["Altura y profundidad", "Latitud y longitud", "Norte y este", "Temperatura y clima"], "respuesta": "Latitud y longitud", "pista": "Son dos medidas en grados.", "explicacion": "Las coordenadas geográficas son el par latitud y longitud."}
+      ]
+    },
+    {
+      "id": "his-independencia-chile",
+      "titulo": "La Independencia de Chile",
+      "nivel": "6° básico",
+      "icono": "flag",
+      "resumen": "Entre 1810 y 1818 Chile pasó de ser una colonia española a una nación independiente.",
+      "contenido": [
+        "A comienzos del siglo XIX Chile era una colonia de España. En 1808 Napoleón invadió España y apresó al rey Fernando VII, lo que generó una crisis en todas las colonias americanas.",
+        "El 18 de septiembre de 1810 se formó en Santiago la Primera Junta Nacional de Gobierno, que gobernaría mientras el rey estuviera prisionero. Esta etapa se conoce como la Patria Vieja (1810–1814).",
+        "En 1814 las tropas realistas, fieles al rey, vencieron a los patriotas en la batalla de Rancagua y comenzó la Reconquista (1814–1817). Los patriotas se reorganizaron en Mendoza junto a José de San Martín y formaron el Ejército de los Andes.",
+        "En 1817 cruzaron la cordillera y vencieron en la batalla de Chacabuco. Así comenzó la Patria Nueva, con Bernardo O'Higgins como Director Supremo. En 1818 se proclamó la Independencia y la batalla de Maipú la consolidó."
+      ],
+      "clave": "Patria Vieja (1810–1814), Reconquista (1814–1817) y Patria Nueva (1817–1823).",
+      "error_comun": "Creer que el 18 de septiembre de 1810 Chile declaró su independencia. Ese día se formó la Primera Junta; la Independencia se proclamó en 1818.",
+      "consejo_apoderado": "En Fiestas Patrias, pregúntele qué pasó realmente el 18 de septiembre de 1810 y cuándo se proclamó la Independencia.",
+      "ejemplos": [
+        {
+          "titulo": "Ordenar los hechos",
+          "enunciado": "Ordena: batalla de Chacabuco, Primera Junta de Gobierno, batalla de Rancagua.",
+          "pasos": [
+            "1810: Primera Junta || Comienza la Patria Vieja.",
+            "1814: Rancagua || Ganan los realistas: comienza la Reconquista.",
+            "1817: Chacabuco || Ganan los patriotas: comienza la Patria Nueva."
+          ],
+          "resultado": "Primera Junta, Rancagua, Chacabuco.",
+          "comprobacion": "Cada batalla abre una etapa nueva: Rancagua la Reconquista y Chacabuco la Patria Nueva."
+        }
+      ],
+      "preguntas": [
+        {"tipo": "alternativas", "enunciado": "¿Qué ocurrió el 18 de septiembre de 1810?", "alternativas": ["Se proclamó la Independencia", "Se formó la Primera Junta Nacional de Gobierno", "Se libró la batalla de Maipú", "Llegó Diego de Almagro"], "respuesta": "Se formó la Primera Junta Nacional de Gobierno", "pista": "Fue el comienzo de la Patria Vieja.", "explicacion": "Ese día se formó la Primera Junta; la Independencia se proclamó en 1818."},
+        {"tipo": "verdadero_falso", "enunciado": "La batalla de Rancagua dio inicio a la Reconquista.", "respuesta": "Verdadero", "pista": "¿Quién ganó en Rancagua?", "explicacion": "En 1814 ganaron los realistas en Rancagua y comenzó la Reconquista."},
+        {"tipo": "alternativas", "enunciado": "¿Quién fue nombrado Director Supremo después de Chacabuco?", "alternativas": ["José Miguel Carrera", "Bernardo O'Higgins", "Manuel Rodríguez", "Arturo Prat"], "respuesta": "Bernardo O'Higgins", "pista": "Es conocido como Padre de la Patria.", "explicacion": "Tras Chacabuco (1817), Bernardo O'Higgins asumió como Director Supremo."},
+        {"tipo": "verdadero_falso", "enunciado": "El Ejército de los Andes se formó en Mendoza.", "respuesta": "Verdadero", "pista": "Los patriotas se reorganizaron al otro lado de la cordillera.", "explicacion": "San Martín y los patriotas chilenos formaron el Ejército de los Andes en Mendoza."},
+        {"tipo": "alternativas", "enunciado": "¿En qué año se proclamó la Independencia de Chile?", "alternativas": ["1810", "1814", "1817", "1818"], "respuesta": "1818", "pista": "Fue el mismo año de la batalla de Maipú.", "explicacion": "La Independencia se proclamó en 1818 y la batalla de Maipú la consolidó."}
+      ]
+    }
+  ]
+}

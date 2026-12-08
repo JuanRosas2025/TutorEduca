@@ -61,6 +61,9 @@ class NavegacionApp:
         if tecla != 27:
             return False
         for widget in Window.children:
+            if getattr(widget, "es_recorrido", False):        # "atrás" durante el recorrido = Saltar
+                widget.cerrar()
+                return True
             if isinstance(widget, ModalView):
                 widget.dismiss()
                 return True

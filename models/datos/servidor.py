@@ -43,6 +43,7 @@ class PaqueteDatos:
     asistencia_dias: list[dict] = field(default_factory=list)   # días en que se pasó lista (por curso)
     asistencia: list[dict] = field(default_factory=list)        # inasistencias de los estudiantes del paquete
     eventos: list[dict] = field(default_factory=list)           # eventos y feriados del colegio y de sus cursos
+    docentes_asignatura: list[dict] = field(default_factory=list)   # las asignaturas que hace la docente en cada curso
     asignaturas: list[dict] = field(default_factory=list)
     temas: list[dict] = field(default_factory=list)
     ejemplos: list[dict] = field(default_factory=list)
@@ -236,12 +237,22 @@ class ServidorRemoto(RepositorioTutor):
         paquete = PaqueteDatos(usuario_id=usuario.id)
         if colegio_id is not None:
             self._datos_del_colegio(paquete, usuario, int(colegio_id))
-        for tabla in ("asignaturas", "temas", "ejemplos", "preguntas"):
-            setattr(paquete, tabla, bd.consultar(f"SELECT * FROM {tabla}"))
+        # Materia: la común y los temas propios de las docentes SOLO de los cursos de esta persona (y los que ella
+        # misma creó). Se mandan también los archivados para que el historial siga mostrando su nombre.
+        cursos = list(getattr(paquete, "curso_ids", []) or [])
+        marcas = ", ".join("?" * len(cursos)) or "NULL"
+        temas = bd.consultar(f"SELECT * FROM temas WHERE curso_id IS NULL OR curso_id IN ({marcas}) OR creado_por = ?",
+                             (*cursos, usuario.id))
+        ids = [t["id"] for t in temas]
+        paquete.asignaturas = bd.consultar("SELECT * FROM asignaturas")
+        paquete.temas = temas
+        paquete.ejemplos = self._en("SELECT * FROM ejemplos WHERE tema_id IN ({})", ids)
+        paquete.preguntas = self._en("SELECT * FROM preguntas WHERE tema_id IN ({})", ids)
         return paquete
 
     def _datos_del_colegio(self, paquete: PaqueteDatos, usuario: Usuario, colegio_id: int) -> None:
         bd = self.bd
+        solo: dict[int, set] = {}
         if usuario.rol == Rol.ESTUDIANTE:
             fila = bd.consultar_uno("SELECT e.usuario_id, e.curso_id FROM estudiantes e "
                                     "JOIN cursos c ON c.id = e.curso_id "
@@ -249,8 +260,13 @@ class ServidorRemoto(RepositorioTutor):
             estudiante_ids = [usuario.id] if fila else []
             curso_ids = [int(fila["curso_id"])] if fila else []
         elif usuario.rol == Rol.DOCENTE:
-            curso_ids = [int(f["id"]) for f in bd.consultar(
-                "SELECT id FROM cursos WHERE docente_id = ? AND colegio_id = ?", (usuario.id, colegio_id))]
+            cursos_docente = [c for c in self.cursos_de_docente(usuario.id)
+                              if c.colegio_id is not None and int(c.colegio_id) == colegio_id]
+            curso_ids = [c.id for c in cursos_docente]
+            # En los cursos donde solo hace una asignatura, solo ve las notas, temas y pruebas de esa asignatura.
+            solo = {c.id: set(c.solo_asignaturas) for c in cursos_docente if not c.es_jefatura}
+            paquete.docentes_asignatura = bd.consultar("SELECT * FROM docentes_asignatura WHERE docente_id = ?",
+                                                       (usuario.id,))
             estudiante_ids = [int(f["usuario_id"]) for f in self._en(
                 "SELECT e.usuario_id FROM estudiantes e JOIN usuarios u ON u.id = e.usuario_id "
                 "WHERE e.curso_id IN ({}) AND u.colegio_id = ? AND u.activo = 1", curso_ids, (colegio_id,))]
@@ -276,6 +292,8 @@ class ServidorRemoto(RepositorioTutor):
         paquete.calificaciones = self._en("SELECT * FROM calificaciones WHERE estudiante_id IN ({})", estudiante_ids)
         paquete.refuerzos = self._en("SELECT * FROM refuerzos WHERE estudiante_id IN ({})", estudiante_ids)
         paquete.intentos = self._en("SELECT * FROM intentos WHERE estudiante_id IN ({})", estudiante_ids)
+        if usuario.rol == Rol.DOCENTE and solo:
+            self._filtrar_por_asignatura(paquete, solo)
         # Calendario: solo los días con lista de SUS cursos, las inasistencias de SUS estudiantes y los eventos de
         # SU colegio (los de todo el colegio y los de sus cursos). Nada de otros colegios ni de otros cursos.
         paquete.asistencia_dias = self._en("SELECT * FROM asistencia_dias WHERE curso_id IN ({})", curso_ids)
@@ -288,9 +306,31 @@ class ServidorRemoto(RepositorioTutor):
             paquete.avisos = self.avisos(curso_ids, estudiante_ids)
             paquete.lecturas = bd.consultar("SELECT * FROM avisos_leidos WHERE usuario_id = ?", (usuario.id,))
 
+    def _filtrar_por_asignatura(self, paquete: PaqueteDatos, solo: dict[int, set]) -> None:
+        """Docente de asignatura: de los estudiantes de esos cursos, solo las notas, refuerzos y pruebas de SUS
+        asignaturas (la jefatura y las demás asignaturas no se envían al teléfono)."""
+        curso_de = {int(e["usuario_id"]): int(e["curso_id"]) for e in paquete.estudiantes}
+        tema_asignatura = {f["id"]: f["asignatura_id"] for f in self.bd.consultar("SELECT id, asignatura_id FROM temas")}
+
+        def permitido(estudiante_id, asignatura_id) -> bool:
+            curso = curso_de.get(int(estudiante_id))
+            return curso not in solo or asignatura_id in solo[curso]
+
+        paquete.calificaciones = [c for c in paquete.calificaciones if permitido(c["estudiante_id"], c["asignatura_id"])]
+        paquete.refuerzos = [r for r in paquete.refuerzos
+                             if permitido(r["estudiante_id"], tema_asignatura.get(r["tema_id"]))]
+        paquete.intentos = [i for i in paquete.intentos
+                            if permitido(i["estudiante_id"], tema_asignatura.get(i["tema_id"]))]
+
     def aplicar_cambio(self, tipo: str, datos: dict) -> None:
         """Aplica en el servidor un cambio que se hizo en el teléfono (cola de sincronización)."""
-        if tipo == "intento":
+        if tipo == "nota":
+            self.guardar_nota(datos)
+        elif tipo == "nota_cambio":
+            self.cambiar_nota(datos["codigo"], datos["nota"], datos.get("descripcion"))
+        elif tipo == "nota_baja":
+            self.borrar_nota(datos["codigo"])
+        elif tipo == "intento":
             self.registrar_intento(datos)
         elif tipo == "estado_refuerzo":
             self.avanzar_estado_refuerzo(datos["estudiante_id"], datos["tema_id"], datos["estado"], datos["fecha"])

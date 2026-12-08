@@ -462,10 +462,55 @@ class Cuentas:
             " WHERE e.curso_id = c.id AND u.activo = 1) AS estudiantes "
             "FROM cursos c JOIN usuarios d ON d.id = c.docente_id WHERE c.colegio_id = ? ORDER BY c.nivel, c.nombre",
             (colegio,))
+        por_curso: dict[int, list] = {}
+        for f in self.bd.consultar(
+                "SELECT da.id, da.curso_id, da.docente_id, da.asignatura_id, u.nombre AS docente, a.nombre AS asignatura "
+                "FROM docentes_asignatura da JOIN cursos c ON c.id = da.curso_id JOIN usuarios u ON u.id = da.docente_id "
+                "JOIN asignaturas a ON a.id = da.asignatura_id WHERE c.colegio_id = ? ORDER BY a.orden, u.nombre",
+                (colegio,)):
+            por_curso.setdefault(int(f["curso_id"]), []).append(
+                {"id": int(f["id"]), "docente_id": int(f["docente_id"]), "docente": f["docente"],
+                 "asignatura_id": f["asignatura_id"], "asignatura": f["asignatura"]})
         return [{"id": int(f["id"]), "nombre": f["nombre"], "nivel": f["nivel"], "anio": int(f["anio"]),
                  "docente_id": int(f["docente_id"]), "docente": f["docente"], "estudiantes": int(f["estudiantes"]),
-                 "clases_sabado": bool(int(f["clases_sabado"] or 0))}
+                 "clases_sabado": bool(int(f["clases_sabado"] or 0)),
+                 "docentes_asignatura": por_curso.get(int(f["id"]), [])}
                 for f in filas]
+
+    # --- Docentes de asignatura (0.11): hacen UNA asignatura en un curso y solo ven esas notas -----------------
+    def _curso_administrado(self, actor: Usuario | None, curso_id: int):
+        if actor is not None and actor.rol not in Rol.ADMINISTRATIVOS:
+            raise ErrorPermiso("Solo un administrador puede cambiar cursos.")
+        curso = self.repo.curso(int(curso_id))
+        if curso is None:
+            raise ErrorAlta("Ese curso no existe.")
+        colegio = self._colegio_del_actor(actor, curso.colegio_id)
+        if int(curso.colegio_id) != colegio:
+            raise ErrorPermiso("Ese curso es de otro colegio.")
+        return curso, colegio
+
+    def agregar_docente_asignatura(self, actor: Usuario | None, curso_id: int, docente_id: int,
+                                   asignatura_id: str) -> dict:
+        curso, colegio = self._curso_administrado(actor, curso_id)
+        self._docente_del_colegio(docente_id, colegio)
+        if self.repo.asignatura(asignatura_id) is None:
+            raise ErrorAlta("Esa asignatura no existe.")
+        if int(docente_id) == int(curso.docente_id):
+            raise ErrorAlta("Esa docente es la profesora jefe de este curso: ya ve todas las asignaturas.")
+        if self.bd.consultar_uno("SELECT id FROM docentes_asignatura WHERE curso_id = ? AND docente_id = ? "
+                                 "AND asignatura_id = ?", (curso.id, int(docente_id), asignatura_id)):
+            raise ErrorAlta("Esa docente ya tiene esa asignatura en este curso.")
+        self.bd.insertar("docentes_asignatura", {"curso_id": curso.id, "docente_id": int(docente_id),
+                                                 "asignatura_id": asignatura_id})
+        return next(c for c in self.listar_cursos(actor, colegio) if c["id"] == int(curso.id))
+
+    def quitar_docente_asignatura(self, actor: Usuario | None, curso_id: int, fila_id: int) -> dict:
+        curso, colegio = self._curso_administrado(actor, curso_id)
+        if not self.bd.consultar_uno("SELECT id FROM docentes_asignatura WHERE id = ? AND curso_id = ?",
+                                     (int(fila_id), curso.id)):
+            raise ErrorAlta("Esa asignación no existe.")
+        self.bd.ejecutar("DELETE FROM docentes_asignatura WHERE id = ?", (int(fila_id),))
+        return next(c for c in self.listar_cursos(actor, colegio) if c["id"] == int(curso.id))
 
     # ==================================================================================================
     # Errores de la app

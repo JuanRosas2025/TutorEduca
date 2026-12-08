@@ -134,6 +134,21 @@ def estudiantes_de(repo, usuario: Usuario) -> tuple[set[int], set[int]]:
     return estudiantes, cursos
 
 
+def _exigir_asignatura(repo, docente: Usuario, curso_id: int, asignatura_id: str | None) -> None:
+    """Docente de asignatura: solo actúa sobre SUS asignaturas en ese curso. El profesor jefe, sobre todas."""
+    permitidas = repo.asignaturas_permitidas(docente.id, curso_id)
+    if permitidas is not None and asignatura_id not in permitidas:
+        raise ErrorPermiso("En ese curso solo puedes trabajar con tu asignatura.")
+
+
+def _curso_de_jefatura(repo, docente: Usuario, curso_id: int):
+    """La lista y los sábados son del profesor jefe; una docente de asignatura no los cambia."""
+    curso = _curso_del_docente(repo, docente, curso_id)
+    if repo.asignaturas_permitidas(docente.id, curso.id) is not None:
+        raise ErrorPermiso("Eso lo hace el profesor jefe del curso.")
+    return curso
+
+
 def _estudiante_del_docente(repo, docente: Usuario, estudiante_id: int) -> dict:
     fila = repo.estudiante(estudiante_id)
     if not _fila_del_colegio(docente, fila) or int(fila["curso_id"]) not in cursos_del_docente(repo, docente):
@@ -141,9 +156,15 @@ def _estudiante_del_docente(repo, docente: Usuario, estudiante_id: int) -> dict:
     return fila
 
 
-def _tema_existente(repo, tema_id: str) -> str:
-    if repo.tema(tema_id) is None:
+def _tema_existente(repo, tema_id: str, estudiante_id: int | None = None) -> str:
+    """El tema debe existir y, si es un tema propio de una docente, ser del curso de ese estudiante."""
+    tema = repo.tema(tema_id)
+    if tema is None:
         raise ErrorDatos("Ese tema no existe.")
+    if tema.curso_id is not None and estudiante_id is not None:
+        curso = repo.bd.valor("SELECT curso_id FROM estudiantes WHERE usuario_id = ?", (int(estudiante_id),), None)
+        if curso is None or int(curso) != int(tema.curso_id):
+            raise ErrorPermiso("Ese tema es de otro curso.")
     return tema_id
 
 
@@ -158,7 +179,7 @@ def _intento(repo, usuario: Usuario, datos: dict) -> dict:
     correctas = _entero(datos, "correctas", 0, total)
     # El porcentaje y la nota se recalculan aquí: el celular no puede inventar una nota distinta.
     return {"codigo": _texto(datos, "codigo", 8, 40), "estudiante_id": usuario.id,
-            "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40)),
+            "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40), usuario.id),
             "correctas": correctas, "total": total, "porcentaje": round(100 * correctas / total),
             "nota": EscalaNotas.nota(correctas, total), "realizado_en": _fecha(datos, "realizado_en"),
             "origen": "app"}
@@ -171,18 +192,21 @@ def _estado_refuerzo(repo, usuario: Usuario, datos: dict) -> dict:
     estado = _texto(datos, "estado", 1, 20)
     if estado not in EstadoRefuerzo.ORDEN:
         raise ErrorDatos("Estado de tema desconocido.")
-    return {"estudiante_id": usuario.id, "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40)),
+    return {"estudiante_id": usuario.id, "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40), usuario.id),
             "estado": estado, "fecha": _fecha(datos, "fecha")}
 
 
 def _desbloqueo(repo, usuario: Usuario, datos: dict) -> dict:
     _exigir_rol(usuario, Rol.DOCENTE)
     estudiante_id = _entero(datos, "estudiante_id")
-    _estudiante_del_docente(repo, usuario, estudiante_id)
+    fila = _estudiante_del_docente(repo, usuario, estudiante_id)
+    tema = repo.tema(_texto(datos, "tema_id", 1, 40))
+    _exigir_asignatura(repo, usuario, int(fila["curso_id"]), tema.asignatura_id if tema else None)
     mensaje = datos.get("mensaje")
     if mensaje is not None:
         mensaje = _texto({"mensaje": mensaje}, "mensaje", 0, 500)
-    return {"estudiante_id": estudiante_id, "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40)),
+    return {"estudiante_id": estudiante_id,
+            "tema_id": _tema_existente(repo, _texto(datos, "tema_id", 1, 40), estudiante_id),
             "activo": _bool(datos, "activo"), "mensaje": mensaje, "docente_id": usuario.id,
             "fecha": _fecha(datos, "fecha")}
 
@@ -263,7 +287,7 @@ def _asistencia_dia(repo, usuario: Usuario, datos: dict) -> dict:
     """La lista de un día: quiénes faltaron. Todos los demás quedan presentes. Las reglas del calendario se hacen
     cumplir AQUÍ (domingo nunca, sábado solo si el curso lo activó, feriado nunca), no solo en la app."""
     _exigir_rol(usuario, Rol.DOCENTE)
-    curso = _curso_del_docente(repo, usuario, _entero(datos, "curso_id"))
+    curso = _curso_de_jefatura(repo, usuario, _entero(datos, "curso_id"))
     fecha = _dia(datos, "fecha")
     eventos = repo.eventos_del_colegio(int(usuario.colegio_id), [curso.id])
     ahora = repo.ahora_utc()                         # el «hoy» sale del reloj del SERVIDOR, nunca del teléfono
@@ -316,16 +340,80 @@ def _evento_baja(repo, usuario: Usuario, datos: dict) -> dict:
     if not _mismo_colegio(usuario, evento["colegio_id"]) or evento["curso_id"] is None \
             or int(evento["curso_id"]) not in cursos_del_docente(repo, usuario):
         raise ErrorPermiso("Ese evento no es de tus cursos.")
+    if repo.asignaturas_permitidas(usuario.id, int(evento["curso_id"])) is not None \
+            and int(evento.get("creado_por") or 0) != usuario.id:
+        raise ErrorPermiso("Solo puedes dar de baja los eventos que tú creaste.")
     return {"codigo": evento["codigo"], "docente_id": usuario.id}
 
 
 def _curso_sabado(repo, usuario: Usuario, datos: dict) -> dict:
     _exigir_rol(usuario, Rol.DOCENTE)
-    curso = _curso_del_docente(repo, usuario, _entero(datos, "curso_id"))
+    curso = _curso_de_jefatura(repo, usuario, _entero(datos, "curso_id"))
     return {"curso_id": curso.id, "clases_sabado": _bool(datos, "clases_sabado"), "docente_id": usuario.id}
 
 
-VALIDADORES = {"intento": _intento, "estado_refuerzo": _estado_refuerzo, "desbloqueo": _desbloqueo,
+# --- Notas (0.11): las pone la docente desde la app ---------------------------------------------------------------
+MAX_NOTAS_POR_DIA = 2000           # tope contra una app que falla en bucle
+
+
+def _valor_nota(datos: dict) -> float:
+    valor = datos.get("nota")
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        raise ErrorDatos("«nota» debe ser un número.")
+    valor = round(float(valor), 1)
+    if not EscalaNotas.MINIMA <= valor <= EscalaNotas.MAXIMA:
+        raise ErrorDatos("La nota debe estar entre 1,0 y 7,0.")
+    return valor
+
+
+def _descripcion_nota(datos: dict) -> str:
+    return _texto(datos, "descripcion", 1, 120)
+
+
+def _nota_editable(repo, usuario: Usuario, datos: dict) -> dict:
+    """La nota existe, es de un estudiante de sus cursos y de una asignatura que puede tocar."""
+    _exigir_rol(usuario, Rol.DOCENTE)
+    fila = repo.calificacion_por_codigo(_texto(datos, "codigo", 6, 40))
+    if fila is None:
+        raise ErrorDatos("Esa nota no existe (quizás otra persona ya la borró).")
+    estudiante = _estudiante_del_docente(repo, usuario, int(fila["estudiante_id"]))
+    _exigir_asignatura(repo, usuario, int(estudiante["curso_id"]), fila["asignatura_id"])
+    return fila
+
+
+def _nota(repo, usuario: Usuario, datos: dict) -> dict:
+    _exigir_rol(usuario, Rol.DOCENTE)
+    estudiante_id = _entero(datos, "estudiante_id")
+    estudiante = _estudiante_del_docente(repo, usuario, estudiante_id)
+    asignatura_id = _texto(datos, "asignatura_id", 1, 10)
+    if repo.asignatura(asignatura_id) is None:
+        raise ErrorDatos("Esa asignatura no existe.")
+    _exigir_asignatura(repo, usuario, int(estudiante["curso_id"]), asignatura_id)
+    fecha = _dia(datos, "fecha")
+    if fecha > calendario.hoy_chile(repo.ahora_utc()).isoformat():
+        raise ErrorDatos("La fecha de la nota no puede ser futura.")
+    hoy = _hora_del_servidor(repo)
+    if int(repo.bd.valor("SELECT COUNT(*) FROM calificaciones WHERE registrado_por = ? AND registrado_en >= ?",
+                         (usuario.id, hoy[:10]), 0)) >= MAX_NOTAS_POR_DIA:
+        raise ErrorDatos("Llegaste al máximo de notas de hoy.")
+    return {"codigo": _texto(datos, "codigo", 8, 40), "estudiante_id": estudiante_id, "asignatura_id": asignatura_id,
+            "nota": _valor_nota(datos), "descripcion": _descripcion_nota(datos), "fecha": fecha,
+            "registrado_por": usuario.id, "registrado_en": hoy}
+
+
+def _nota_cambio(repo, usuario: Usuario, datos: dict) -> dict:
+    fila = _nota_editable(repo, usuario, datos)
+    descripcion = _descripcion_nota(datos) if datos.get("descripcion") is not None else None
+    return {"codigo": datos["codigo"].strip(), "nota": _valor_nota(datos), "descripcion": descripcion,
+            "estudiante_id": int(fila["estudiante_id"]), "docente_id": usuario.id}
+
+
+def _nota_baja(repo, usuario: Usuario, datos: dict) -> dict:
+    fila = _nota_editable(repo, usuario, datos)
+    return {"codigo": datos["codigo"].strip(), "estudiante_id": int(fila["estudiante_id"]), "docente_id": usuario.id}
+
+
+VALIDADORES = {"nota": _nota, "nota_cambio": _nota_cambio, "nota_baja": _nota_baja, "intento": _intento, "estado_refuerzo": _estado_refuerzo, "desbloqueo": _desbloqueo,
                "aviso": _aviso, "aviso_leido": _aviso_leido, "error_app": _error_app,
                "asistencia_dia": _asistencia_dia, "evento": _evento, "evento_baja": _evento_baja,
                "curso_sabado": _curso_sabado}

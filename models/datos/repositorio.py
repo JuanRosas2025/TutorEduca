@@ -41,7 +41,9 @@ class RepositorioTutor:
         return Tema(id=f["id"], asignatura_id=f["asignatura_id"], titulo=f["titulo"], nivel=f["nivel"],
                     orden=int(f["orden"]), resumen=f["resumen"], contenido=f["contenido"],
                     clave=f["clave"], error_comun=f["error_comun"],
-                    consejo_apoderado=f["consejo_apoderado"], icono=f.get("icono") or "book-open")
+                    consejo_apoderado=f["consejo_apoderado"], icono=f.get("icono") or "book-open",
+                    curso_id=int(f["curso_id"]) if f.get("curso_id") is not None else None,
+                    activo=bool(int(f.get("activo", 1) if f.get("activo") is not None else 1)))
 
     @staticmethod
     def _a_ejemplo(f: dict) -> Ejemplo:
@@ -58,9 +60,12 @@ class RepositorioTutor:
 
     @staticmethod
     def _a_calificacion(f: dict) -> Calificacion:
+        registrado = f.get("registrado_por")
         return Calificacion(id=int(f["id"]), estudiante_id=int(f["estudiante_id"]),
                             asignatura_id=f["asignatura_id"], nota=float(f["nota"]),
-                            descripcion=f.get("descripcion") or "", fecha=f.get("fecha") or "")
+                            descripcion=f.get("descripcion") or "", fecha=f.get("fecha") or "",
+                            codigo=f.get("codigo") or f"nota-{int(f['id'])}",
+                            registrado_por=int(registrado) if registrado is not None else None)
 
     @staticmethod
     def _a_refuerzo(f: dict) -> Refuerzo:
@@ -121,8 +126,15 @@ class RepositorioTutor:
     def asignaturas(self) -> list[Asignatura]:
         return [self._a_asignatura(f) for f in self.bd.consultar("SELECT * FROM asignaturas ORDER BY orden")]
 
-    def temas(self, asignatura_id: str = "mat") -> list[Tema]:
-        filas = self.bd.consultar("SELECT * FROM temas WHERE asignatura_id = ? ORDER BY orden", (asignatura_id,))
+    def asignatura(self, asignatura_id: str) -> Asignatura | None:
+        fila = self.bd.consultar_uno("SELECT * FROM asignaturas WHERE id = ?", (asignatura_id,))
+        return self._a_asignatura(fila) if fila else None
+
+    def temas(self, asignatura_id: str | None = None) -> list[Tema]:
+        """Todos los temas (o los de una asignatura), ordenados por asignatura y luego por su orden."""
+        filtro, parametros = ("WHERE t.asignatura_id = ?", (asignatura_id,)) if asignatura_id else ("", ())
+        filas = self.bd.consultar("SELECT t.* FROM temas t LEFT JOIN asignaturas a ON a.id = t.asignatura_id "
+                                  f"{filtro} ORDER BY a.orden, t.curso_id IS NOT NULL, t.orden", parametros)
         return [self._a_tema(f) for f in filas]
 
     def tema(self, tema_id: str) -> Tema | None:
@@ -141,8 +153,65 @@ class RepositorioTutor:
     # Cursos y estudiantes
     # ------------------------------------------------------------------
     def cursos_de_docente(self, docente_id: int) -> list[Curso]:
-        filas = self.bd.consultar("SELECT * FROM cursos WHERE docente_id = ? ORDER BY nombre", (docente_id,))
-        return [self._a_curso(f) for f in filas]
+        """Los cursos donde es profesor jefe (ve todo) y aquellos donde solo hace una o más asignaturas."""
+        jefatura = self.bd.consultar("SELECT * FROM cursos WHERE docente_id = ? ORDER BY nombre", (docente_id,))
+        cursos = [self._a_curso(f) for f in jefatura]
+        propios = {c.id for c in cursos}
+        por_curso: dict[int, list[str]] = {}
+        for f in self.bd.consultar("SELECT curso_id, asignatura_id FROM docentes_asignatura WHERE docente_id = ? "
+                                   "ORDER BY asignatura_id", (docente_id,)):
+            if int(f["curso_id"]) not in propios:
+                por_curso.setdefault(int(f["curso_id"]), []).append(f["asignatura_id"])
+        for curso_id, asignaturas in por_curso.items():
+            curso = self.curso(curso_id)
+            if curso is not None:
+                curso.solo_asignaturas = tuple(asignaturas)
+                cursos.append(curso)
+        return sorted(cursos, key=lambda c: (not c.es_jefatura, c.nombre))
+
+    def asignaturas_permitidas(self, docente_id: int, curso_id: int) -> tuple | None:
+        """None = todas (profesor jefe); una tupla = solo esas; () = ninguna (no es su curso)."""
+        curso = next((c for c in self.cursos_de_docente(docente_id) if c.id == int(curso_id)), None)
+        if curso is None:
+            return ()
+        return None if curso.es_jefatura else curso.solo_asignaturas
+
+    # --- Notas que pone la docente (0.11) -------------------------------------------------------------------
+    def guardar_nota(self, datos: dict, id_local=None) -> bool:
+        """Agrega una nota. Si ya existe una con ese código (un reenvío de la cola), no hace nada."""
+        if self.calificacion_por_codigo(datos["codigo"]) is not None:
+            return False
+        fila = {k: datos.get(k) for k in ("codigo", "estudiante_id", "asignatura_id", "nota", "descripcion", "fecha",
+                                          "registrado_por", "registrado_en")}
+        if id_local is not None:
+            fila["id"] = id_local("calificaciones")
+        self.bd.insertar("calificaciones", fila)
+        return True
+
+    def cambiar_nota(self, codigo: str, nota: float, descripcion: str | None = None) -> bool:
+        fila = self.calificacion_por_codigo(codigo)
+        if fila is None:
+            return False
+        cambios, valores = ["nota = ?"], [nota]
+        if descripcion is not None:
+            cambios.append("descripcion = ?")
+            valores.append(descripcion)
+        self.bd.ejecutar(f"UPDATE calificaciones SET {', '.join(cambios)} WHERE id = ?", [*valores, fila["id"]])
+        return True
+
+    def borrar_nota(self, codigo: str) -> bool:
+        fila = self.calificacion_por_codigo(codigo)
+        if fila is None:
+            return False
+        self.bd.ejecutar("DELETE FROM calificaciones WHERE id = ?", (fila["id"],))
+        return True
+
+    def calificacion_por_codigo(self, codigo: str) -> dict | None:
+        fila = self.bd.consultar_uno("SELECT * FROM calificaciones WHERE codigo = ?", (codigo,))
+        if fila is None and codigo.startswith("nota-") and codigo[5:].isdigit():      # notas de antes de la 0.11
+            fila = self.bd.consultar_uno("SELECT * FROM calificaciones WHERE id = ? AND codigo IS NULL",
+                                         (int(codigo[5:]),))
+        return fila
 
     def curso(self, curso_id: int) -> Curso | None:
         fila = self.bd.consultar_uno("SELECT * FROM cursos WHERE id = ?", (curso_id,))

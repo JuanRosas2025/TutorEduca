@@ -219,6 +219,13 @@ class Curso:
     anio: int = 2026
     colegio_id: Optional[int] = None
     clases_sabado: bool = False     # ¿el curso tiene clases los sábados? (el domingo nunca)
+    # Para la docente que mira el curso: vacío = profesor jefe (ve todas las asignaturas); si no, las asignaturas
+    # que ella hace en ese curso (solo ve y pone notas de esas).
+    solo_asignaturas: tuple = ()
+
+    @property
+    def es_jefatura(self) -> bool:
+        return not self.solo_asignaturas
 
 
 @dataclass
@@ -239,6 +246,8 @@ class Calificacion:
     nota: float
     descripcion: str = ""
     fecha: str = ""
+    codigo: str = ""                # para corregirla o borrarla desde el teléfono (lo mismo en el servidor)
+    registrado_por: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +268,12 @@ class Tema:
     error_comun: str        # error frecuente que conviene evitar
     consejo_apoderado: str  # cómo puede ayudar la familia en casa
     icono: str = "book-open"
+    curso_id: Optional[int] = None   # None = materia común; con curso = tema propio de una docente
+    activo: bool = True              # un tema propio archivado no se ofrece, pero su historial se sigue viendo
+
+    @property
+    def es_propio(self) -> bool:
+        return self.curso_id is not None
 
     @property
     def parrafos(self) -> list[str]:
@@ -303,7 +318,7 @@ class Pregunta:
     tema_id: str
     orden: int
     enunciado: str
-    tipo: str               # "numerica" | "alternativas"
+    tipo: str               # "numerica" | "alternativas" | "verdadero_falso"
     alternativas_texto: str  # alternativas separadas por "|"
     respuesta: str          # respuesta correcta ("|" separa respuestas válidas)
     pista: str = ""
@@ -311,13 +326,17 @@ class Pregunta:
 
     NUMERICA: ClassVar[str] = "numerica"
     ALTERNATIVAS: ClassVar[str] = "alternativas"
+    VERDADERO_FALSO: ClassVar[str] = "verdadero_falso"
 
     @property
     def es_alternativas(self) -> bool:
-        return self.tipo == self.ALTERNATIVAS
+        """Verdadero o falso se responde igual que una de alternativas (con dos botones)."""
+        return self.tipo in (self.ALTERNATIVAS, self.VERDADERO_FALSO)
 
     @property
     def alternativas(self) -> list[str]:
+        if self.tipo == self.VERDADERO_FALSO:
+            return ["Verdadero", "Falso"]
         return [a.strip() for a in self.alternativas_texto.split("|") if a.strip()]
 
     @property
@@ -522,8 +541,12 @@ class FichaEstudiante:
     @property
     def necesita_refuerzo(self) -> bool:
         """Regla usada por el docente: promedio de Matemáticas bajo 5,0."""
-        mate = self.promedio("mat")
-        return mate is not None and mate < UMBRAL_REFUERZO
+        return self.necesita_refuerzo_en("mat")
+
+    def necesita_refuerzo_en(self, asignatura_id: str) -> bool:
+        """Promedio de esa asignatura bajo 5,0 (la docente de Lenguaje mira Lenguaje, no Matemáticas)."""
+        valor = self.promedio(asignatura_id)
+        return valor is not None and valor < UMBRAL_REFUERZO
 
     @property
     def refuerzos_activos(self) -> list[Refuerzo]:

@@ -106,18 +106,15 @@ class ConexionApp:
         contenido.add_widget(FilaLista("Cambios por enviar",
                                         f"{self.pendientes} pendiente(s)" if self.pendientes else "Ninguno: todo al día",
                                         inicio=InsigniaIcono("refresh-cw", tinta=Paleta.AZUL, lado=38)))
-        contenido.add_widget(Separador())
-        interruptor = Interruptor(activo=monitor.forzado_sin_conexion, acento=Paleta.AMBAR)
-        interruptor.bind(activo=lambda _w, valor: self._simular_sin_conexion(valor))
-        contenido.add_widget(FilaLista("Simular sin conexión", "Para mostrar cómo funciona la app sin internet",
-                                        inicio=InsigniaIcono("wifi-off", tinta=Paleta.AMBAR, lado=38), fin=interruptor))
+        # (0.11) Ya no se ofrece «Simular sin conexión»: el modo avión del teléfono lo hace de verdad. El método
+        # _simular_sin_conexion sigue para las capturas automáticas.
         contenido.add_widget(Texto(self.gestor_servidor.diagnostico, tamano=12.5, color_texto=Paleta.TINTA_SUAVE))
         botones = [("Cerrar", None, "contorno")]
         if self.usuario is not None:
             botones.append(("Sincronizar", lambda: self.solicitar_sincronizacion(avisar=True), "primario")) # type: ignore
         Dialogo("Estado de la conexión", contenido=contenido, icono="wifi", botones=botones).open()
 
-    def _simular_sin_conexion(self, valor: bool) -> None:
+    def _simular_sin_conexion(self, valor: bool) -> None:      # solo para herramientas/capturar_pantallas.py
         self.monitor.forzar_sin_conexion(valor)
         if not valor:
             self.monitor.comprobar()
