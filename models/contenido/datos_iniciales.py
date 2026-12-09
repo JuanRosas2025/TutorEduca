@@ -29,6 +29,9 @@ class DatosIniciales:
 
     CLAVE_DEMO = "tutor2026"          # contraseña de todas las cuentas de prueba
     DOMINIO = "tutoreduca.cl"
+    # Colegio de demostración en el servidor real (backend/cargar_demo.py): mismas personas, otro dominio.
+    DOMINIO_SERVIDOR = "demo.tutoreduca.cl"
+    DOCENTE_ASIGNATURA = ("pedro.lagos", "Pedro Lagos", "len")     # hace solo Lenguaje en el curso
 
     # (id, nombre, icono Lucide, color, tiene tutor IA, orden)
     ASIGNATURAS = [
@@ -107,6 +110,19 @@ class DatosIniciales:
             {"correo": self.correo("rodrigo.perez"), "nombre": "Rodrigo Pérez", "rol": "apoderado",
              "detalle": "Apoderado de Camila"},
         ]
+
+    def cuentas_demo_servidor(self) -> list[dict]:
+        """Las cuentas del colegio de demostración del servidor real (backend/cargar_demo.py)."""
+        cuentas = []
+        for cuenta in self.cuentas_demo():
+            cuenta = dict(cuenta, correo=cuenta["correo"].split("@")[0] + "@" + self.DOMINIO_SERVIDOR)
+            if cuenta["rol"] == "docente":
+                cuenta["detalle"] = "Profesora jefe del 7° Básico B (ve todo)"
+            cuentas.append(cuenta)
+        usuario, nombre, _ = self.DOCENTE_ASIGNATURA
+        cuentas.insert(3, {"correo": f"{usuario}@{self.DOMINIO_SERVIDOR}", "nombre": nombre, "rol": "docente",
+                           "detalle": "Docente de Lenguaje (solo ve Lenguaje)"})
+        return cuentas
 
     # ------------------------------------------------------------------
     def contenido(self) -> dict[str, list[dict]]:

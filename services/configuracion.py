@@ -59,6 +59,10 @@ class ConfigApp:
     intervalo_sincronizacion: int = 15    # segundos entre revisiones de conexión
     diagnostico: bool = False             # True: cuando algo falla, muestra el detalle técnico (sin datos personales) para copiarlo
     opiniones_url: str = ""               # dirección del servidor que recibe la mini encuesta (vacío = la del servidor del colegio)
+    # Con el servidor real («motor»: "http"): mostrar «Ver cuentas de prueba» con las cuentas del colegio de
+    # demostración (backend/cargar_demo.py). Ponerlo en false en el APK que se entrega a un colegio real.
+    cuentas_prueba: bool = False
+    clave_cuentas_prueba: str = ""        # la contraseña que se le puso a la demo (vacío = no se muestra)
 
 
 @dataclass

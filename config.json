@@ -22,6 +22,8 @@
     "carpeta_datos": "",
     "intervalo_sincronizacion": 15,
     "diagnostico": false,
-    "opiniones_url": ""
+    "opiniones_url": "",
+    "cuentas_prueba": true,
+    "clave_cuentas_prueba": "tutor_2026"
   }
 }

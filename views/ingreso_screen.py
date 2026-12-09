@@ -99,8 +99,10 @@ class PantallaIngreso(PantallaBase):
         self.linea_estado.add_widget(self.texto_estado)
         self.linea_estado.bind(on_release=lambda *_: self.app.mostrar_estado_conexion())
         cuerpo.add_widget(self.linea_estado)
-        cuerpo.add_widget(Boton("Ver cuentas de prueba", icono="users", variante="fantasma",
-                                al_presionar=self._cuentas_prueba))
+        # Modo demostración: siempre. Con el servidor real: solo si config.json lo pide («cuentas_prueba»).
+        if not app.gestor_servidor.usa_backend or app.configuracion.app.cuentas_prueba:
+            cuerpo.add_widget(Boton("Ver cuentas de prueba", icono="users", variante="fantasma",
+                                    al_presionar=self._cuentas_prueba))
         app.bind(en_linea=self._estado_servidor, conexion_revisada=self._estado_servidor,
                  descripcion_servidor=self._estado_servidor)
 
@@ -195,18 +197,25 @@ class PantallaIngreso(PantallaBase):
         contenido = Columna(spacing=0)
         dialogo = None
 
+        servidor = self.app.gestor_servidor.usa_backend
+        clave = self.app.configuracion.app.clave_cuentas_prueba.strip() if servidor else DatosIniciales.CLAVE_DEMO
+        cuentas = DatosIniciales().cuentas_demo_servidor() if servidor else DatosIniciales().cuentas_demo()
+
         def elegir(cuenta):
-            self._usar_cuenta(cuenta["correo"], DatosIniciales.CLAVE_DEMO)
+            self._usar_cuenta(cuenta["correo"], clave)
             dialogo.dismiss()
 
-        for cuenta in DatosIniciales().cuentas_demo():
+        for cuenta in cuentas:
             tinta = Paleta.POR_ROL[cuenta["rol"]][0]
             iniciales = "".join(p[0] for p in cuenta["nombre"].split()[:2])
             contenido.add_widget(FilaLista(cuenta["nombre"], f"{cuenta['detalle']}\n{cuenta['correo']}",
                                            inicio=Avatar(iniciales, tinta=tinta, lado=38),
                                            al_presionar=lambda c=cuenta: elegir(c)))
-        dialogo = Dialogo("Cuentas de prueba", "Toca una cuenta para completar el formulario. Todas usan la "
-                          f"contraseña {DatosIniciales.CLAVE_DEMO}.", contenido=contenido, icono="users",
+        explicacion = "Toca una cuenta para completar el formulario. " + (
+            f"Todas usan la contraseña {clave}." if clave else "Pide la contraseña a quien te compartió la app.")
+        if servidor:
+            explicacion += " Es un colegio de prueba con datos inventados: no escribas datos de estudiantes reales."
+        dialogo = Dialogo("Cuentas de prueba", explicacion, contenido=contenido, icono="users",
                           botones=[("Cerrar", None, "contorno")])
         dialogo.open()
 

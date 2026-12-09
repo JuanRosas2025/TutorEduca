@@ -29,12 +29,14 @@ import string
 import sys
 from datetime import date
 
+from models.contenido.datos_iniciales import DatosIniciales  # noqa: E402
+
 NOMBRE_COLEGIO = "Escuela Demo Tutor Educa"
-DOMINIO = "demo.tutoreduca.cl"
+DOMINIO = DatosIniciales.DOMINIO_SERVIDOR          # la app muestra estas cuentas en «Ver cuentas de prueba»
 # Tablas del colegio, en orden (primero las que otras referencian). La materia común ya está en el servidor.
 TABLAS = ("colegios", "usuarios", "cursos", "estudiantes", "calificaciones", "refuerzos", "intentos", "avisos",
           "avisos_leidos", "asistencia_dias", "asistencia", "eventos")
-DOCENTE_ASIGNATURA = ("pedro.lagos", "Pedro Lagos", "len")       # hace solo Lenguaje en el curso
+DOCENTE_ASIGNATURA = DatosIniciales.DOCENTE_ASIGNATURA           # hace solo Lenguaje en el curso
 
 
 def clave_al_azar() -> str:
@@ -44,7 +46,6 @@ def clave_al_azar() -> str:
 
 
 def cargar(repo, clave: str, hoy: date | None = None) -> dict:
-    from models.contenido.datos_iniciales import DatosIniciales
     from models.datos.esquema import TABLAS_POR_NOMBRE, columnas_existentes
     from models.modelos import ahora_iso
     from services import calendario
